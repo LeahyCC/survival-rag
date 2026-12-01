@@ -1,0 +1,75 @@
+# survival-rag
+
+Ask survival, preparedness, food and water questions. Answers come from real field manuals and guides, with the page cited. Runs fully offline once set up.
+
+```
+ PDFs in data/raw/
+   │  rag ingest
+   │    1. split each page into ~1000 character chunks
+   │    2. embed each chunk (text -> vector of numbers)
+   ▼
+ data/index/  (chunks.jsonl + vectors.npy)
+   │  rag ask "question"
+   │    3. embed the question, find the closest chunks
+   │    4. local LLM answers from those chunks only, citing [n]
+   ▼
+ answer + sources
+```
+
+## Setup
+
+Needs [uv](https://docs.astral.sh/uv/) and [Ollama](https://ollama.com) running. The chat model is set in `config.py` (default: the local Qwen 27B). Use another for one run with `$env:RAG_CHAT_MODEL = "qwen3.5:9b"`.
+
+```powershell
+ollama pull qwen3-embedding:0.6b
+uv sync
+uv run rag fetch     # download the PDFs listed in sources.toml
+uv run rag ingest    # build the index
+```
+
+## Use
+
+```powershell
+uv run rag ask "how long do I boil water to make it safe"
+uv run rag ask                      # chat loop
+uv run rag search "snare traps"     # see what gets retrieved, no LLM
+```
+
+`rag search` is the main debugging tool. When an answer is bad, check whether the right chunks came back first.
+
+## Where things live
+
+| File | Job |
+|---|---|
+| `sources.toml` | the documents to download and index |
+| `src/survival_rag/config.py` | models, chunk size, top k |
+| `chunking.py` | split text into overlapping chunks |
+| `embeddings.py` | text to vectors through Ollama |
+| `store.py` | save and search vectors (plain numpy) |
+| `ingest.py` | PDFs to index |
+| `ask.py` | retrieve, build the prompt, stream the answer |
+
+## Add a document
+
+Put a PDF in `data/raw/`, add a `[[source]]` entry in `sources.toml` (leave out `url`), then `uv run rag ingest`.
+
+## Known limits
+
+**Check the cited page for any number that matters** (canning times, pressures, doses). PDF tables come out as flat text and the model can misread them:
+
+- `qwen3.5:9b` gave the pint time (20 min) for quart jars of green beans. USDA says 25.
+- The 27B default gets 25, but still mixed up weighted-gauge pressure above 1,000 ft.
+- Word mismatch: USDA says "snap beans", people say "green beans". Search finds the table, but not always the page with the headspace.
+
+## Next lessons (in order)
+
+1. **Eval set:** 20 questions with known answers and pages, scored automatically. Do this first so every change below is measured, not guessed.
+2. **Tables:** pull tables out as rows, so "Quarts | 25 min | 11 lb" stays together.
+3. **Hybrid search:** add keyword search (BM25) beside vectors, for exact terms like "FM 21-76" or "8.25%".
+4. **Reranker:** fetch 30 chunks, let a second model pick the best 6.
+5. **Query rewriting:** have the LLM expand "green beans" to "snap beans" before searching.
+6. **More sources:** Army first aid (FM 4-25.11) and the newer survival manual (ATP 3-50.21). The copies found online block scripts, so download them by hand.
+
+## Sources
+
+All free US government publications: US Army Survival Manual FM 21-76, FEMA *Are You Ready?* (2020), EPA *Emergency Disinfection of Drinking Water*, USDA *Complete Guide to Home Canning* (2015).

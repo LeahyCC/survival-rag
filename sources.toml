@@ -1,0 +1,59 @@
+# Documents the RAG reads. All are free US government publications.
+# `rag fetch` downloads each url into data/raw/<file>.
+# To add your own PDF: drop it in data/raw/ and add an entry with no url.
+
+[[source]]
+file = "fm-21-76-army-survival.pdf"
+title = "US Army Survival Manual (FM 21-76)"
+url = "https://www.sjsu.edu/people/michelle.hager/docs/fm_21-76_us_army_survival_manual_2006.pdf"
+
+[[source]]
+file = "fema-are-you-ready.pdf"
+title = "FEMA: Are You Ready? (2020)"
+url = "https://www.ready.gov/sites/default/files/2021-03/are-you-ready-guide.pdf"
+
+[[source]]
+file = "epa-emergency-water-disinfection.pdf"
+title = "EPA: Emergency Disinfection of Drinking Water"
+url = "https://www.epa.gov/sites/default/files/2015-11/documents/epa816f15003.pdf"
+
+# USDA Complete Guide to Home Canning (2015). The book ships as 8 files.
+[[source]]
+file = "usda-canning-0-intro.pdf"
+title = "USDA Home Canning: Introduction"
+url = "https://nchfp.uga.edu/papers/guide/INTRO_HomeCanrev0715.pdf"
+
+[[source]]
+file = "usda-canning-1-principles.pdf"
+title = "USDA Home Canning 1: Principles"
+url = "https://nchfp.uga.edu/papers/guide/GUIDE01_HomeCan_rev0715.pdf"
+
+[[source]]
+file = "usda-canning-2-fruit.pdf"
+title = "USDA Home Canning 2: Fruit"
+url = "https://nchfp.uga.edu/papers/guide/GUIDE02_HomeCan_rev0715.pdf"
+
+[[source]]
+file = "usda-canning-3-tomatoes.pdf"
+title = "USDA Home Canning 3: Tomatoes"
+url = "https://nchfp.uga.edu/papers/guide/GUIDE03_HomeCan_rev0715.pdf"
+
+[[source]]
+file = "usda-canning-4-vegetables.pdf"
+title = "USDA Home Canning 4: Vegetables"
+url = "https://nchfp.uga.edu/papers/guide/GUIDE04_HomeCan_rev0715.pdf"
+
+[[source]]
+file = "usda-canning-5-meat-fish.pdf"
+title = "USDA Home Canning 5: Meat, Poultry, Seafood"
+url = "https://nchfp.uga.edu/papers/guide/GUIDE05_HomeCan_rev0715.pdf"
+
+[[source]]
+file = "usda-canning-6-ferments-pickles.pdf"
+title = "USDA Home Canning 6: Fermented Foods and Pickles"
+url = "https://nchfp.uga.edu/papers/guide/GUIDE06_HomeCan_rev0715.pdf"
+
+[[source]]
+file = "usda-canning-7-jams-jellies.pdf"
+title = "USDA Home Canning 7: Jams and Jellies"
+url = "https://nchfp.uga.edu/papers/guide/GUIDE07_HomeCan_rev0715.pdf"

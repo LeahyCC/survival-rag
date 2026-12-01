@@ -1,0 +1,22 @@
+[project]
+name = "survival-rag"
+version = "0.1.0"
+description = "Offline RAG over survival, preparedness, food and water guides"
+readme = "README.md"
+requires-python = ">=3.12"
+dependencies = [
+    "httpx>=0.28",
+    "numpy>=2.1",
+    "ollama>=0.6",
+    "pymupdf>=1.26",
+]
+
+[project.scripts]
+rag = "survival_rag.cli:main"
+
+[dependency-groups]
+dev = ["pytest>=8"]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"

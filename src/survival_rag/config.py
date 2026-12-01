@@ -1,0 +1,39 @@
+"""Every knob in one place. Change a model or chunk size here, then re-run `rag ingest`."""
+
+import os
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[2]
+SOURCES_FILE = ROOT / "sources.toml"
+RAW_DIR = ROOT / "data" / "raw"  # downloaded PDFs
+INDEX_DIR = ROOT / "data" / "index"  # chunks + vectors built by `rag ingest`
+
+# Embedding model: turns text into a list of numbers (a "vector").
+# Texts that mean similar things get vectors that point the same way.
+# If you change this, you must re-run `rag ingest`: vectors from two models don't mix.
+EMBED_MODEL = "qwen3-embedding:0.6b"
+
+# Chat model: writes the final answer from the chunks we hand it.
+# The 9B model misread the USDA canning tables (gave the pint time for quarts).
+# The 27B model reads them correctly and still fits on one GPU, so it is the default.
+# Override for one run with the RAG_CHAT_MODEL environment variable.
+CHAT_MODEL = os.environ.get("RAG_CHAT_MODEL", "qwen3.8-27b-official-17gb-ctx64k:q4_K_M")
+
+# Chunk size in characters (about 4 characters per token, so ~250 tokens).
+# Too big: one chunk covers many topics and its vector gets blurry.
+# Too small: a chunk loses the context that makes it useful.
+CHUNK_CHARS = 1000
+
+# Each chunk repeats the last N characters of the one before it,
+# so a sentence cut at a boundary still appears whole in one chunk.
+CHUNK_OVERLAP = 150
+
+# How many chunks to hand the chat model per question.
+TOP_K = 6
+
+# Qwen3-Embedding is trained to see an instruction before a *query*, but not before documents.
+# Leaving this off still works, just a little worse. See the model card.
+QUERY_INSTRUCTION = (
+    "Instruct: Given a survival or preparedness question, "
+    "retrieve passages from field manuals and guides that answer it\nQuery: "
+)

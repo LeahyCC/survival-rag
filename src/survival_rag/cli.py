@@ -1,0 +1,68 @@
+"""Command line: rag fetch | ingest | search | ask."""
+
+import argparse
+import io
+import sys
+
+from survival_rag import ask, config
+from survival_rag.store import Index
+
+
+def main() -> None:
+    # Windows consoles default to cp1252, which crashes on symbols like the minus sign in the PDFs.
+    if isinstance(sys.stdout, io.TextIOWrapper):
+        sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+    parser = argparse.ArgumentParser(prog="rag", description="Offline survival RAG")
+    commands = parser.add_subparsers(dest="command", required=True)
+
+    fetch = commands.add_parser("fetch", help="download the PDFs in sources.toml")
+    fetch.add_argument("--force", action="store_true", help="download again even if present")
+
+    commands.add_parser("ingest", help="chunk and embed every PDF into the index")
+
+    search = commands.add_parser("search", help="show the chunks a question retrieves (no LLM)")
+    search.add_argument("question", nargs="+")
+    search.add_argument("-k", type=int, default=config.TOP_K)
+
+    ask_cmd = commands.add_parser("ask", help="answer a question (no question = chat loop)")
+    ask_cmd.add_argument("question", nargs="*")
+
+    args = parser.parse_args()
+    if args.command == "fetch":
+        from survival_rag.sources import fetch_all
+
+        fetch_all(force=args.force)
+    elif args.command == "ingest":
+        from survival_rag.ingest import build_index
+
+        build_index()
+    elif args.command == "search":
+        _search(" ".join(args.question), args.k)
+    elif args.command == "ask":
+        _ask(" ".join(args.question))
+
+
+def _search(question: str, k: int) -> None:
+    for n, hit in enumerate(ask.retrieve(Index(), question, k), start=1):
+        preview = hit.chunk.text[:300].replace("\n", " ")
+        print(f"\n[{n}] score {hit.score:.3f}  {hit.chunk.title}, page {hit.chunk.page}\n    {preview}...")
+
+
+def _ask(question: str) -> None:
+    index = Index()
+    if question:
+        _answer_one(index, question)
+        return
+    print("Ask a question (blank line to quit).")
+    while question := input("\n> ").strip():
+        _answer_one(index, question)
+
+
+def _answer_one(index: Index, question: str) -> None:
+    hits = ask.retrieve(index, question)
+    print()
+    for text in ask.answer(question, hits):
+        print(text, end="", flush=True)
+    print("\n\nSources:")
+    for n, hit in enumerate(hits, start=1):
+        print(f"  [{n}] {hit.chunk.title}, page {hit.chunk.page}  (score {hit.score:.2f})")

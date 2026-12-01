@@ -1,0 +1,42 @@
+"""Answer a question: retrieve chunks, hand them to the chat model, stream the reply."""
+
+from collections.abc import Iterator
+
+import ollama
+
+from survival_rag import config, embeddings
+from survival_rag.store import Hit, Index
+
+SYSTEM_PROMPT = """You answer survival, preparedness, food and water questions using ONLY the numbered sources given.
+
+Rules:
+- Cite the source number in square brackets after each fact, like [2].
+- If the sources do not answer the question, say so plainly. Do not fill gaps from memory.
+- Give quantities, times and temperatures exactly as the source states them.
+- Keep it short and practical: steps first, background after.
+- For medical, food-safety or water-safety steps, copy the source's warnings too."""
+
+
+def retrieve(index: Index, question: str, k: int = config.TOP_K) -> list[Hit]:
+    return index.search(embeddings.embed_query(question), k)
+
+
+def build_prompt(question: str, hits: list[Hit]) -> str:
+    """The 'augmented' part of RAG: paste the retrieved text in front of the question."""
+    blocks = [f"[{n}] {hit.chunk.title}, page {hit.chunk.page}\n{hit.chunk.text}" for n, hit in enumerate(hits, start=1)]
+    return "Sources:\n\n" + "\n\n---\n\n".join(blocks) + f"\n\nQuestion: {question}"
+
+
+def answer(question: str, hits: list[Hit]) -> Iterator[str]:
+    stream = ollama.chat(
+        model=config.CHAT_MODEL,
+        messages=[
+            {"role": "system", "content": SYSTEM_PROMPT},
+            {"role": "user", "content": build_prompt(question, hits)},
+        ],
+        stream=True,
+        think=False,  # skip the model's hidden reasoning pass: faster, and the sources do the work
+        options={"num_ctx": 8192},  # room for TOP_K chunks plus the answer
+    )
+    for part in stream:
+        yield part.message.content or ""
