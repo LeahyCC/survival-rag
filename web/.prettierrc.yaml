@@ -1,0 +1,37 @@
+semi: false
+trailingComma: 'all'
+bracketSpacing: true
+arrowParens: 'always'
+singleQuote: true
+printWidth: 100
+tabWidth: 2
+endOfLine: 'lf'
+experimentalTernaries: false
+experimentalOperatorPosition: 'end'
+
+importOrder: [
+    '^react$', # React imports at the top
+    '^next(.*)$', # Next.js-related imports
+    '<THIRD_PARTY_MODULES>', # Third-party modules
+    '^@/(.*)$', # Absolute imports from @/
+    '^@mantine/(.*)$', # Mantine UI components
+    '^[./]', # Relative imports (local files, utils, components)
+  ]
+importOrderSeparation: true
+importOrderSortSpecifiers: true
+importOrderGroupNamespaceSpecifiers: true
+importOrderCaseInsensitive: true
+importOrderSideEffects: false # Keep side-effect imports in place
+
+quoteProps: 'consistent' # Ensures consistent quoting for object properties
+jsxSingleQuote: false # Uses double quotes in JSX (Prettier default)
+bracketSameLine: false # Ensures `>` is on a new line in JSX/HTML
+singleAttributePerLine: true # Enforce one attribute per line in JSX, Vue, and HTML
+
+proseWrap: 'preserve' # Leaves Markdown prose wrapping as-is
+htmlWhitespaceSensitivity: 'css' # Default behavior for HTML whitespace
+
+embeddedLanguageFormatting: 'auto' # Formats embedded code where possible
+
+plugins:
+  - '@trivago/prettier-plugin-sort-imports'

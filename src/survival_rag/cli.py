@@ -27,6 +27,9 @@ def main() -> None:
     ask_cmd = commands.add_parser("ask", help="answer a question (no question = chat loop)")
     ask_cmd.add_argument("question", nargs="*")
 
+    serve = commands.add_parser("serve", help="run the web app and API")
+    serve.add_argument("--port", type=int, default=8000)
+
     args = parser.parse_args()
     if args.command == "fetch":
         from survival_rag.sources import fetch_all
@@ -40,6 +43,14 @@ def main() -> None:
         _search(" ".join(args.question), args.k)
     elif args.command == "ask":
         _ask(" ".join(args.question))
+    elif args.command == "serve":
+        import uvicorn
+
+        from survival_rag.server import create_app
+
+        # 127.0.0.1 only: the app is for this PC, not the network.
+        print(f"Open http://127.0.0.1:{args.port}")
+        uvicorn.run(create_app(), host="127.0.0.1", port=args.port)
 
 
 def _search(question: str, k: int) -> None:

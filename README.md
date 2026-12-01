@@ -37,6 +37,24 @@ uv run rag search "snare traps"     # see what gets retrieved, no LLM
 
 `rag search` is the main debugging tool. When an answer is bad, check whether the right chunks came back first.
 
+## Web app
+
+```
+ browser (React, web/)  ──POST /api/ask──►  rag serve (FastAPI, server.py)  ──►  Ollama
+        ▲                                         │
+        └──── sources first, then the answer ─────┘   streamed as JSON lines
+```
+
+Build once, then one command runs everything on http://127.0.0.1:8000:
+
+```powershell
+npm --prefix web install
+npm --prefix web run build
+uv run rag serve
+```
+
+To work on the frontend with hot reload, run `uv run rag serve` and `npm --prefix web run dev` in two terminals, then open http://localhost:5173.
+
 ## Where things live
 
 | File | Job |
@@ -48,6 +66,8 @@ uv run rag search "snare traps"     # see what gets retrieved, no LLM
 | `store.py` | save and search vectors (plain numpy) |
 | `ingest.py` | PDFs to index |
 | `ask.py` | retrieve, build the prompt, stream the answer |
+| `server.py` | HTTP API for the web app, serves the PDFs and the built app |
+| `web/src/` | React app: `App.tsx` page, `api.ts` stream reader, `Sources.tsx` source cards |
 
 ## Add a document
 

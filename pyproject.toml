@@ -5,10 +5,12 @@ description = "Offline RAG over survival, preparedness, food and water guides"
 readme = "README.md"
 requires-python = ">=3.12"
 dependencies = [
+    "fastapi>=0.165.0",
     "httpx>=0.28",
     "numpy>=2.1",
     "ollama>=0.6",
     "pymupdf>=1.26",
+    "uvicorn>=0.55.0",
 ]
 
 [project.scripts]
