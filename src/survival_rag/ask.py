@@ -5,6 +5,7 @@ from collections.abc import Iterator
 import ollama
 
 from survival_rag import config, embeddings
+from survival_rag.rerank import rerank
 from survival_rag.store import Hit, Index
 
 SYSTEM_PROMPT = """You answer survival, preparedness, food and water questions using ONLY the numbered sources given.
@@ -18,7 +19,12 @@ Rules:
 
 
 def retrieve(index: Index, question: str, k: int = config.TOP_K) -> list[Hit]:
-    return index.search(question, embeddings.embed_query(question), k)
+    query_vector = embeddings.embed_query(question)
+    if not config.RERANK:
+        return index.search(question, query_vector, k)
+    # Search wide, then let the reranker pick the best k.
+    candidates = index.search(question, query_vector, config.RERANK_CANDIDATES)
+    return rerank(question, candidates, k)
 
 
 def build_prompt(question: str, hits: list[Hit]) -> str:

@@ -42,6 +42,12 @@ SEARCH_MODE = os.environ.get("RAG_SEARCH", "vector")
 # In hybrid mode, how many top results from each search go into the merge.
 HYBRID_CANDIDATES = 30
 
+# Rerank: fetch RERANK_CANDIDATES chunks, have RERANK_MODEL rate each one, keep the best TOP_K.
+# Turn off for one run with RAG_RERANK=0 to compare.
+RERANK = os.environ.get("RAG_RERANK", "1") != "0"
+RERANK_CANDIDATES = 30
+RERANK_MODEL = os.environ.get("RAG_RERANK_MODEL", "qwen3.5:9b")
+
 # Qwen3-Embedding is trained to see an instruction before a *query*, but not before documents.
 # Leaving this off still works, just a little worse. See the model card.
 QUERY_INSTRUCTION = (

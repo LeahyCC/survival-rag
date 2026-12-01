@@ -129,6 +129,8 @@ def _save(summary: dict[str, object], results: list[Result], seconds: float) -> 
             "chunk_overlap": config.CHUNK_OVERLAP,
             "top_k": config.TOP_K,
             "search_mode": config.SEARCH_MODE,
+            "rerank_model": config.RERANK_MODEL if config.RERANK else None,
+            "rerank_candidates": config.RERANK_CANDIDATES if config.RERANK else None,
         },
         "summary": summary,
         "results": [r.__dict__ for r in results],
