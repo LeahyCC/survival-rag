@@ -39,7 +39,7 @@ uv run rag search "snare traps"     # see what gets retrieved, no LLM
 
 ## Test set
 
-`evals/questions.toml` holds 22 questions. Each says which PDF page should come back and which facts the answer must contain. Every fact was checked against its page.
+`evals/questions.toml` holds 40 questions: 22 basic and 18 hard (table lookups by row and column, two sources that disagree, everyday wording like "string beans", and near misses the sources don't cover). Each says which PDF page should come back and which facts the answer must contain. Every fact was checked against its page. Basic and hard are scored separately.
 
 ```powershell
 uv run rag eval --search-only   # seconds: did search find the right page?
@@ -68,6 +68,7 @@ answer  20/22 correct               (was 19)
 | 2026-11-30 | hybrid: vector + keyword, merged | 19/21 | 0.617 | not run |
 | 2026-12-01 | vector + rerank (qwen3.5:9b judges 30, keeps 6) | 21/21 | 0.861 | 22/22 |
 | 2026-12-01 | same, 27B as the judge | 21/21 | 0.837 | not run |
+| 2026-12-01 | 18 hard cases added (40 total) | 36/36 | 0.891 | 40/40 |
 
 Before reranking, both failures were search misses: "green beans" (USDA says snap beans) and "poison signs" (the list is on page 103, search goes elsewhere). Every time search found the page, the answer was right. So search is the part to improve, not the model.
 
@@ -86,6 +87,13 @@ Both missed pages ranked 10th in the top 30, just outside the 6 the model sees. 
 The 9B judge beat the 27B (MRR 0.861 vs 0.837) and is 3 times faster. Turn reranking off for one run with `$env:RAG_RERANK = "0"`.
 
 Careful with tuning: 21 questions is a small set. A setting that wins by one question may not win on the next 21.
+
+**The hard set passed 18/18, and that says more about the test than the system.** Every question was written by someone who had just read the page it tests, so the wording sits close to the source. Real questions will be harder. The best next questions come from someone who has not read the PDFs: write 10 the way you'd really ask them, then add the page and facts afterwards.
+
+Two lessons from writing them:
+
+- **Check every page before calling a topic absent.** A "the sources don't cover generators" case was wrong: FEMA page 15 covers them. The check had only looked at the top 4 search hits.
+- **Sources can disagree with themselves.** EPA says boil 3 minutes "above 5,000 feet (1,000 meters)", but 5,000 feet is about 1,500 meters. At 1,200 m the answer depends on which number you read.
 
 Answers are checked by whole-phrase matching. An early version used plain substring matching and passed an answer that said 75 minutes, because "25 min" matched inside "20-25 minutes". If phrase matching gets too fiddly, the next step is an LLM judge: a second model call that grades each answer against the expected fact.
 
@@ -144,6 +152,7 @@ Put a PDF in `data/raw/`, add a `[[source]]` entry in `sources.toml` (leave out 
 2. ~~**Clean the text**~~: done. Removed 171 noise chunks, but the score barely moved (MRR 0.742 to 0.746).
 3. ~~**Hybrid search**~~: done. Keyword search (BM25) plus vectors, merged by rank. It did not beat vectors alone on this set; see the score history.
 4. ~~**Reranker**~~: done. Search 21/21, answers 22/22. The test set is now too easy to show the next gains, so write harder questions before more tuning.
+4b. ~~**Harder tests**~~: done, 18 more cases, all pass. Next tests should be blind questions (written without reading the PDFs) and open-ended ones ("what goes in a 72-hour kit?"). Open-ended answers can't be checked by phrase matching, so they need an LLM judge.
 5. **Tables:** pull tables out as rows, so "Quarts | 25 min | 11 lb" stays together.
 6. **Query rewriting:** have the LLM expand "green beans" to "snap beans" before searching.
 7. **More sources:** Army first aid (FM 4-25.11) and the newer survival manual (ATP 3-50.21). The copies found online block scripts, so download them by hand.

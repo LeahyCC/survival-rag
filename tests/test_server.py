@@ -1,5 +1,6 @@
 import json
 
+import httpx
 import pytest
 from fastapi.testclient import TestClient
 
@@ -42,6 +43,15 @@ def test_ask_reports_ollama_down_as_503(client: TestClient, monkeypatch: pytest.
         raise ConnectionError("Failed to connect to Ollama")
 
     monkeypatch.setattr(ask, "retrieve", down)
+    assert client.post("/api/ask", json={"question": "water"}).status_code == 503
+
+
+def test_ollama_dropping_the_connection_is_a_503(client: TestClient, monkeypatch: pytest.MonkeyPatch) -> None:
+    # Seen for real when the Ollama app restarted during a request.
+    def dropped(index: object, question: str) -> list[Hit]:
+        raise httpx.RemoteProtocolError("Server disconnected without sending a response.")
+
+    monkeypatch.setattr(ask, "retrieve", dropped)
     assert client.post("/api/ask", json={"question": "water"}).status_code == 503
 
 

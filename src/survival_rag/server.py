@@ -16,6 +16,7 @@ import json
 from collections.abc import Callable, Iterator
 from functools import cache
 
+import httpx
 import ollama
 from fastapi import FastAPI, HTTPException
 from fastapi.responses import FileResponse, StreamingResponse
@@ -28,8 +29,9 @@ from survival_rag.store import Hit, Index
 
 WEB_DIST = config.ROOT / "web" / "dist"
 
-# What the ollama client raises when Ollama is not running or a model is missing.
-OLLAMA_ERRORS = (ConnectionError, ollama.ResponseError)
+# What the ollama client raises when Ollama is not running, drops the connection
+# (for example when the Ollama app restarts mid-request), or a model is missing.
+OLLAMA_ERRORS = (ConnectionError, httpx.HTTPError, ollama.ResponseError)
 
 
 class AskRequest(BaseModel):

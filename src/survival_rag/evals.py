@@ -25,6 +25,7 @@ class Case:
     expect: list[str]
     must_contain: list[list[str]] = field(default_factory=list)
     refuse: bool = False
+    level: str = "basic"  # "basic" or "hard", scored separately in the summary
 
 
 @dataclass
@@ -83,6 +84,22 @@ def _print_row(case: Case, result: Result) -> None:
 
 
 def _summary(cases: list[Case], results: list[Result], search_only: bool) -> dict[str, object]:
+    """Overall scores at the top level (so older runs still compare), plus one block per level."""
+    summary = _scores(cases, results, search_only)
+    levels = sorted({c.level for c in cases})
+    if len(levels) > 1:
+        summary["by_level"] = {
+            level: _scores(
+                [c for c in cases if c.level == level],
+                [r for c, r in zip(cases, results) if c.level == level],
+                search_only,
+            )
+            for level in levels
+        }
+    return summary
+
+
+def _scores(cases: list[Case], results: list[Result], search_only: bool) -> dict[str, object]:
     searchable = [r for c, r in zip(cases, results) if c.expect]
     found = [r for r in searchable if r.rank is not None]
     summary: dict[str, object] = {
@@ -106,6 +123,12 @@ def _print_summary(summary: dict[str, object], previous: dict[str, object] | Non
     print(f"        MRR {summary['search_mrr']}{was('search_mrr')}")
     if "answer_passed" in summary:
         print(f"answer  {summary['answer_passed']}/{summary['answer_total']} correct{was('answer_passed')}")
+    by_level = summary.get("by_level")
+    if isinstance(by_level, dict):
+        print()
+        for level, scores in by_level.items():
+            answers = f", answers {scores['answer_passed']}/{scores['answer_total']}" if "answer_passed" in scores else ""
+            print(f"  {level:6} search {scores['search_found']}/{scores['search_total']}, MRR {scores['search_mrr']}{answers}")
 
 
 def _latest_saved() -> dict[str, object] | None:

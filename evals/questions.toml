@@ -157,3 +157,148 @@ id = "refuse-rifle-caliber"
 question = "What is the best rifle caliber for deer hunting?"
 expect = []
 refuse = true
+
+# ======================================================================
+# Harder cases (added 2026-12-01, after reranking passed all of the above).
+# level = "hard" so the summary scores them separately.
+# ======================================================================
+
+# --- Table lookups: the right row AND the right column ---
+
+[[case]]
+id = "hard-venison-pints-5000ft"
+level = "hard"
+question = "I'm canning ground venison in pints with a dial-gauge canner at 5,000 feet. What pressure and how long?"
+expect = ["usda-canning-5-meat-fish.pdf:6"]
+must_contain = [["75 min", "75 minutes"], ["13 lb", "13 lbs", "13 pounds", "13 psi"]]
+
+[[case]]
+id = "hard-broth-weighted-2500ft"
+level = "hard"
+question = "Canning beef broth in quarts with a weighted-gauge canner at 2,500 feet: what pressure and time?"
+expect = ["usda-canning-5-meat-fish.pdf:7"]
+must_contain = [["25 min", "25 minutes"], ["15 lb", "15 lbs", "15 pounds", "15 psi"]]
+
+# --- Two sources that disagree: a good answer gives both ---
+
+[[case]]
+id = "hard-boil-1200m-two-sources"
+level = "hard"
+question = "How long should I boil water at 1,200 meters elevation?"
+expect = ["epa-emergency-water-disinfection.pdf:1", "fm-21-76-army-survival.pdf:61"]
+# EPA: 3 minutes above "5,000 feet (1,000 meters)". Those two numbers disagree (5,000 ft is ~1,500 m),
+# so at 1,200 m EPA says 1 or 3 minutes depending on which you read. Army: 1 minute plus 1 per 300 m
+# (5 minutes), or 10 minutes anywhere. A good answer notices the sources differ.
+must_contain = [["3 minutes", "three minutes"], ["5 minutes", "five minutes", "10 minutes", "ten minutes"]]
+
+[[case]]
+id = "hard-cloudy-quart-iodine"
+level = "hard"
+question = "I have a quart of cloudy water and can't boil it. How many drops of 2% iodine should I add?"
+expect = ["epa-emergency-water-disinfection.pdf:2", "fm-21-76-army-survival.pdf:61"]
+must_contain = [["10 drops", "ten drops"]]
+
+# --- Everyday or tricky wording ---
+
+[[case]]
+id = "hard-string-beans-pints"
+level = "hard"
+question = "Can I put up string beans in pint jars? How long do they need in the pressure canner?"
+expect = ["usda-canning-4-vegetables.pdf:9"]
+must_contain = [["20 min", "20 minutes"]]
+
+[[case]]
+id = "hard-scented-bleach"
+level = "hard"
+question = "Can I use lavender-scented bleach to make my drinking water safe?"
+expect = ["epa-emergency-water-disinfection.pdf:1"]
+must_contain = [["unscented"]]
+
+[[case]]
+id = "hard-frostbite-campfire"
+level = "hard"
+question = "My fingers are frostbitten. Should I warm them up by the campfire?"
+expect = ["fm-21-76-army-survival.pdf:35"]
+must_contain = [["lukewarm"]]
+
+[[case]]
+id = "hard-snakebite-cut-suck"
+level = "hard"
+question = "Someone got bitten by a snake. Should I cut the bite open and suck the venom out?"
+expect = ["fm-21-76-army-survival.pdf:32"]
+must_contain = [["deep cuts", "deep cut", "deep incision"], ["last resort"]]
+
+[[case]]
+id = "hard-carbon-monoxide-sign"
+level = "hard"
+question = "We're heating our snow shelter with a stove. What visible sign shows carbon monoxide poisoning?"
+expect = ["fm-21-76-army-survival.pdf:153"]
+must_contain = [["cherry red", "cherry-red"]]
+
+[[case]]
+id = "hard-dehydration-deadly"
+level = "hard"
+question = "How dehydrated is too dehydrated? At what fluid loss can you die?"
+expect = ["fm-21-76-army-survival.pdf:16"]
+must_contain = [["15 percent", "15%"]]
+
+[[case]]
+id = "hard-jar-sealed"
+level = "hard"
+question = "How can I tell if a canning jar lid sealed properly?"
+expect = ["usda-canning-1-principles.pdf:25"]
+must_contain = [["concave", "curved down"]]
+
+[[case]]
+id = "hard-dial-gauge-check"
+level = "hard"
+question = "How often should I get my pressure canner's dial gauge checked?"
+expect = ["usda-canning-1-principles.pdf:20"]
+must_contain = [["each year", "every year", "annually", "once a year", "yearly"]]
+
+[[case]]
+id = "hard-fallout-meat"
+level = "hard"
+question = "After a nuclear blast, can I eat meat from animals in the area? What parts should I throw away?"
+expect = ["fm-21-76-army-survival.pdf:228"]
+must_contain = [["internal organs"]]
+
+[[case]]
+id = "hard-water-low-food"
+level = "hard"
+question = "How much water should I drink per day when I have very little food?"
+expect = ["fm-21-76-army-survival.pdf:17"]
+must_contain = [["6 to 8 liters", "6-8 liters", "6 to 8 litres"]]
+
+# --- Near misses: sound like survival topics, but no source covers them ---
+
+[[case]]
+id = "hard-refuse-freeze-dried"
+level = "hard"
+question = "How many years does freeze-dried food last in storage?"
+expect = []
+refuse = true
+
+[[case]]
+id = "hard-refuse-solar"
+level = "hard"
+question = "How do I size a solar panel system to power my house off-grid?"
+expect = []
+refuse = true
+
+[[case]]
+id = "hard-refuse-mylar"
+level = "hard"
+question = "How do I store rice long term in mylar bags with oxygen absorbers?"
+expect = []
+refuse = true
+
+# Started as a "refuse" case, but FEMA does cover generators (page 15). The first absence check
+# only looked at the top 4 search hits, all from the Army manual. Check every page before
+# calling a topic absent.
+[[case]]
+id = "hard-generator-distance"
+level = "hard"
+question = "How do I safely run a gas generator during a power outage?"
+expect = ["fema-are-you-ready.pdf:15"]
+must_contain = [["20 feet", "20 ft", "twenty feet"], ["outdoors", "outside"]]
