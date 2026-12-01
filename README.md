@@ -37,6 +37,29 @@ uv run rag search "snare traps"     # see what gets retrieved, no LLM
 
 `rag search` is the main debugging tool. When an answer is bad, check whether the right chunks came back first.
 
+## Test set
+
+`evals/questions.toml` holds 22 questions. Each says which PDF page should come back and which facts the answer must contain. Every fact was checked against its page.
+
+```powershell
+uv run rag eval --search-only   # seconds: did search find the right page?
+uv run rag eval                 # about a minute: also checks each answer
+uv run rag eval --only can-green-beans-time
+```
+
+```
+ search  answer  case
+     #1    pass  water-boil
+   miss    FAIL  can-green-beans-time   missing: 25 min
+ ...
+search  19/21 found the right page  (was 18)
+answer  20/22 correct               (was 19)
+```
+
+`#1` means the right page came back first. MRR (mean reciprocal rank) sums that up: 1.0 means always first, 0.5 means always second. Each run is saved to `data/evals/` with the settings that produced it, and the summary shows the previous score in brackets. Run it before and after every change.
+
+**Baseline (2026-11-30):** search 19/21, MRR 0.742, answers 20/22. Both failures were search misses: "green beans" (USDA says snap beans) and "poison signs" (the list is on a page search skipped). Every time search found the page, the answer was right. So search is the part to improve next, not the model.
+
 ## Web app
 
 ```
@@ -83,12 +106,13 @@ Put a PDF in `data/raw/`, add a `[[source]]` entry in `sources.toml` (leave out 
 
 ## Next lessons (in order)
 
-1. **Eval set:** 20 questions with known answers and pages, scored automatically. Do this first so every change below is measured, not guessed.
-2. **Tables:** pull tables out as rows, so "Quarts | 25 min | 11 lb" stays together.
-3. **Hybrid search:** add keyword search (BM25) beside vectors, for exact terms like "FM 21-76" or "8.25%".
-4. **Reranker:** fetch 30 chunks, let a second model pick the best 6.
-5. **Query rewriting:** have the LLM expand "green beans" to "snap beans" before searching.
-6. **More sources:** Army first aid (FM 4-25.11) and the newer survival manual (ATP 3-50.21). The copies found online block scripts, so download them by hand.
+1. ~~**Test set**~~: done, see above.
+2. **Clean the text:** every FM 21-76 page starts with the same reprint header, and the tables of contents get matched too. Both are noise in the search.
+3. **Tables:** pull tables out as rows, so "Quarts | 25 min | 11 lb" stays together.
+4. **Hybrid search:** add keyword search (BM25) beside vectors, for exact terms like "FM 21-76" or "8.25%".
+5. **Reranker:** fetch 30 chunks, let a second model pick the best 6.
+6. **Query rewriting:** have the LLM expand "green beans" to "snap beans" before searching.
+7. **More sources:** Army first aid (FM 4-25.11) and the newer survival manual (ATP 3-50.21). The copies found online block scripts, so download them by hand.
 
 ## Sources
 

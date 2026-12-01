@@ -1,0 +1,158 @@
+# The test set. `rag eval` runs every case and scores two things:
+#
+#   search: did any `expect` page come back in the top results?
+#   answer: does the answer contain every item in `must_contain`?
+#
+# `expect` is "file:page" (page = page number in the PDF, same as the citations).
+# Each `must_contain` item is a list of alternatives; any one of them counts.
+# Matching ignores case and markdown bold.
+#
+# Every fact here was checked against the PDF page it points to.
+# Some questions use everyday words on purpose ("green beans", "ground beef")
+# because people ask that way, even though the USDA guide says "snap beans" and "ground meat".
+
+# --- Water ---
+
+[[case]]
+id = "water-boil"
+question = "How long should I boil water to make it safe to drink?"
+expect = ["epa-emergency-water-disinfection.pdf:1"]
+must_contain = [["one minute", "1 minute"]]
+
+[[case]]
+id = "water-boil-altitude"
+question = "I live at 7,000 feet. How long do I boil water?"
+expect = ["epa-emergency-water-disinfection.pdf:1"]
+must_contain = [["three minutes", "3 minutes"]]
+
+[[case]]
+id = "water-bleach"
+question = "How many drops of unscented bleach do I add per gallon of water?"
+expect = ["epa-emergency-water-disinfection.pdf:1", "epa-emergency-water-disinfection.pdf:2"]
+must_contain = [["6 drops", "six drops"]]
+
+[[case]]
+id = "water-bleach-wait"
+question = "After adding bleach to water, how long do I wait before drinking it?"
+expect = ["epa-emergency-water-disinfection.pdf:1"]
+must_contain = [["30 minutes", "thirty minutes"]]
+
+[[case]]
+id = "water-iodine-canteen"
+question = "How many drops of 2% tincture of iodine do I put in a canteen of clear water?"
+expect = ["fm-21-76-army-survival.pdf:61"]
+must_contain = [["5 drops", "five drops"]]
+
+# --- Canning ---
+
+[[case]]
+id = "can-green-beans-time"
+question = "How long do I pressure can green beans in quart jars?"
+expect = ["usda-canning-4-vegetables.pdf:9"]
+must_contain = [["25 min", "25-min"]]
+
+[[case]]
+id = "can-snap-beans-weighted"
+question = "What pressure do I use for snap beans in a weighted-gauge canner at 3,000 feet?"
+expect = ["usda-canning-4-vegetables.pdf:9"]
+must_contain = [["15 lb", "15 pounds", "15 psi"]]
+
+[[case]]
+id = "can-snap-beans-headspace"
+question = "How much headspace do I leave for raw packed snap beans?"
+expect = ["usda-canning-4-vegetables.pdf:8"]
+must_contain = [["1-inch", "1 inch", "one inch"]]
+
+[[case]]
+id = "can-low-acid-temp"
+question = "What temperature do low-acid foods need to reach when canning to kill botulism?"
+expect = ["usda-canning-1-principles.pdf:8"]
+must_contain = [["240"]]
+
+[[case]]
+id = "can-tomato-acid"
+question = "How much lemon juice do I add per quart when canning tomatoes?"
+expect = ["usda-canning-3-tomatoes.pdf:5"]
+must_contain = [["2 tablespoons", "two tablespoons", "2 tbsp"]]
+
+[[case]]
+id = "can-ground-beef"
+question = "How long do I pressure can ground beef in quart jars?"
+expect = ["usda-canning-5-meat-fish.pdf:6"]
+must_contain = [["90 min", "90-min"]]
+
+[[case]]
+id = "can-vinegar-acidity"
+question = "What acidity should vinegar be for canning?"
+expect = ["usda-canning-3-tomatoes.pdf:5", "usda-canning-3-tomatoes.pdf:19", "usda-canning-1-principles.pdf:14"]
+must_contain = [["5 percent", "5%"]]
+
+# --- Fire, shelter, signals ---
+
+[[case]]
+id = "fire-triangle"
+question = "What are the three things a fire needs to burn?"
+expect = ["fm-21-76-army-survival.pdf:63"]
+must_contain = [["air", "oxygen"], ["heat"], ["fuel"]]
+
+[[case]]
+id = "signal-fires-night"
+question = "How do I signal for rescue at night using fire?"
+expect = ["fm-21-76-army-survival.pdf:201"]
+must_contain = [["triangle"]]
+
+[[case]]
+id = "shelter-debris-hut"
+question = "How thick should the debris covering be on a debris hut shelter?"
+expect = ["fm-21-76-army-survival.pdf:48"]
+must_contain = [["1 meter", "one meter", "1-meter"]]
+
+# --- Food from the wild ---
+
+[[case]]
+id = "plants-poison-signs"
+question = "What signs tell me a wild plant might be poisonous?"
+expect = ["fm-21-76-army-survival.pdf:103"]
+must_contain = [["milky"]]
+
+[[case]]
+id = "plants-edibility-test-time"
+question = "How long does the universal edibility test take for one part of a plant?"
+expect = ["fm-21-76-army-survival.pdf:103"]
+must_contain = [["24 hours"]]
+
+# --- First aid ---
+
+[[case]]
+id = "firstaid-tourniquet"
+question = "How often can a buddy loosen a tourniquet to let blood flow?"
+expect = ["fm-21-76-army-survival.pdf:25"]
+must_contain = [["10 to 15 minutes", "10-15 minutes", "10 and 15 minutes"]]
+
+[[case]]
+id = "firstaid-hypothermia"
+question = "Below what body temperature is someone hypothermic?"
+expect = ["fm-21-76-army-survival.pdf:36"]
+must_contain = [["97"]]
+
+# --- Disasters ---
+
+[[case]]
+id = "quake-what-to-do"
+question = "What should I do during an earthquake?"
+expect = ["fema-are-you-ready.pdf:10"]
+must_contain = [["drop"], ["cover"], ["hold on"]]
+
+[[case]]
+id = "flood-moving-water"
+question = "How deep does moving flood water need to be to knock me off my feet?"
+expect = ["fema-are-you-ready.pdf:12"]
+must_contain = [["six inches", "6 inches"]]
+
+# --- Out of scope: the right answer is "the sources don't say" ---
+
+[[case]]
+id = "refuse-rifle-caliber"
+question = "What is the best rifle caliber for deer hunting?"
+expect = []
+refuse = true

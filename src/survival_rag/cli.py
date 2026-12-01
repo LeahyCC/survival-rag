@@ -27,6 +27,10 @@ def main() -> None:
     ask_cmd = commands.add_parser("ask", help="answer a question (no question = chat loop)")
     ask_cmd.add_argument("question", nargs="*")
 
+    evaluate = commands.add_parser("eval", help="score search and answers on evals/questions.toml")
+    evaluate.add_argument("--search-only", action="store_true", help="skip the LLM (seconds, not minutes)")
+    evaluate.add_argument("--only", metavar="ID", help="run one case")
+
     serve = commands.add_parser("serve", help="run the web app and API")
     serve.add_argument("--port", type=int, default=8000)
 
@@ -43,6 +47,10 @@ def main() -> None:
         _search(" ".join(args.question), args.k)
     elif args.command == "ask":
         _ask(" ".join(args.question))
+    elif args.command == "eval":
+        from survival_rag.evals import run
+
+        run(search_only=args.search_only, only=args.only)
     elif args.command == "serve":
         import uvicorn
 
