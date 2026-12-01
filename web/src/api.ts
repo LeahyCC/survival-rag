@@ -5,6 +5,7 @@ export interface Source {
   title: string
   file: string
   page: number
+  year: number | null
   score: number
   text: string
 }
@@ -79,6 +80,7 @@ function isSource(value: unknown): value is Source {
     typeof value.title === 'string' &&
     typeof value.file === 'string' &&
     typeof value.page === 'number' &&
+    (value.year === null || typeof value.year === 'number') &&
     typeof value.score === 'number' &&
     typeof value.text === 'string'
   )

@@ -37,6 +37,30 @@ uv run rag search "snare traps"     # see what gets retrieved, no LLM
 
 `rag search` is the main debugging tool. When an answer is bad, check whether the right chunks came back first.
 
+## Survivor Library
+
+`rag fetch-library` mirrors [survivorlibrary.com](https://www.survivorlibrary.com/index.php/main-category-index/): 170 categories, about 11,500 PDFs, about 183 GB. It downloads one ZIP per category, 3 at a time (`--workers`), keeps the PDFs and deletes the ZIP. A stopped run picks up where it left off.
+
+```
+ M:\AI\Bots\survival-rag\survivorlibrary\    (RAG_LIBRARY_DIR to move it)
+   pdfs\<category>\*.pdf
+   pdfs\<category>\.done      finished, skipped next run
+   zips\<category>.zip.part   in progress
+```
+
+```powershell
+uv run rag fetch-library              # everything (~1 day: ~1 MB/s per download, 3 at a time)
+uv run rag fetch-library food canning # just these
+```
+
+**Everything is downloaded, but only some is indexed.** `rag ingest` indexes the curated `sources.toml` files plus 16 core survival categories (`CORE_LIBRARY_CATEGORIES` in `config.py`). Most of the library is not survival (radio magazines, law, architecture). `$env:RAG_LIBRARY_CATEGORIES = "all"` indexes all of it, but that's about 5 million chunks: it needs incremental indexing and a vector database first. The web app can open any downloaded book, indexed or not.
+
+**Old books.** Most of the library is from 1850 to 1925. Some of it is unsafe by today's standards (1917 "cold pack" canning, the opium folder). So:
+
+- the year is read from the file name (`war_time_bread-1918.pdf`) and shown on every citation, or "year unknown"
+- the model is told to follow the newest source when sources disagree, and never to give pre-1950 food-safety or medical advice as current practice
+- the web app marks pre-1950 sources with an orange year badge
+
 ## Test set
 
 `evals/questions.toml` holds 40 questions: 22 basic and 18 hard (table lookups by row and column, two sources that disagree, everyday wording like "string beans", and near misses the sources don't cover). Each says which PDF page should come back and which facts the answer must contain. Every fact was checked against its page. Basic and hard are scored separately.
@@ -69,6 +93,7 @@ answer  20/22 correct               (was 19)
 | 2026-12-01 | vector + rerank (qwen3.5:9b judges 30, keeps 6) | 21/21 | 0.861 | 22/22 |
 | 2026-12-01 | same, 27B as the judge | 21/21 | 0.837 | not run |
 | 2026-12-01 | 18 hard cases added (40 total) | 36/36 | 0.891 | 40/40 |
+| 2026-12-01 | + survivorlibrary food books, years on citations (8,665 chunks, 7x) | 36/36 | 0.891 | 40/40 |
 
 Before reranking, both failures were search misses: "green beans" (USDA says snap beans) and "poison signs" (the list is on page 103, search goes elsewhere). Every time search found the page, the answer was right. So search is the part to improve, not the model.
 
@@ -119,7 +144,8 @@ To work on the frontend with hot reload, run `uv run rag serve` and `npm --prefi
 
 | File | Job |
 |---|---|
-| `sources.toml` | the documents to download and index |
+| `sources.toml` | the curated documents to download and index, with years |
+| `library.py` | mirror survivorlibrary.com, read titles and years from file names |
 | `src/survival_rag/config.py` | models, chunk size, top k |
 | `cleaning.py` | fix PDF text, drop running headers and contents lines |
 | `chunking.py` | split text into overlapping chunks |
@@ -155,7 +181,8 @@ Put a PDF in `data/raw/`, add a `[[source]]` entry in `sources.toml` (leave out 
 4b. ~~**Harder tests**~~: done, 18 more cases, all pass. Next tests should be blind questions (written without reading the PDFs) and open-ended ones ("what goes in a 72-hour kit?"). Open-ended answers can't be checked by phrase matching, so they need an LLM judge.
 5. **Tables:** pull tables out as rows, so "Quarts | 25 min | 11 lb" stays together.
 6. **Query rewriting:** have the LLM expand "green beans" to "snap beans" before searching.
-7. **More sources:** Army first aid (FM 4-25.11) and the newer survival manual (ATP 3-50.21). The copies found online block scripts, so download them by hand.
+7. **Index the library at scale:** only index new books instead of rebuilding (the core set is about 1.5 h, all of it about a day), check old scans' text quality, and move to a vector database for the full library.
+8. **More sources:** Army first aid (FM 4-25.11) and the newer survival manual (ATP 3-50.21). The copies found online block scripts, so download them by hand.
 
 ## Sources
 

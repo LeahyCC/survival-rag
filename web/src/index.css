@@ -199,6 +199,19 @@ button {
   color: inherit;
 }
 
+.source-year {
+  color: var(--muted);
+  font-size: 0.85rem;
+}
+
+.source-year.old {
+  padding: 0 0.4rem;
+  background: var(--warn-bg);
+  color: var(--warn-text);
+  border-radius: 0.25rem;
+  font-weight: 600;
+}
+
 .source-score {
   margin-left: auto;
   color: var(--muted);

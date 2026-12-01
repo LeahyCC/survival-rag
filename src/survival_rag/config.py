@@ -8,6 +8,26 @@ SOURCES_FILE = ROOT / "sources.toml"
 RAW_DIR = ROOT / "data" / "raw"  # downloaded PDFs
 INDEX_DIR = ROOT / "data" / "index"  # chunks + vectors built by `rag ingest`
 
+# survivorlibrary.com mirror (~11,500 PDFs, ~183 GB), filled by `rag fetch-library`.
+# It lives on the bulk drive, not in the Git folder (see the drive layout notes).
+# Drive letters have moved before, so override with RAG_LIBRARY_DIR if M: changes.
+LIBRARY_DIR = Path(os.environ.get("RAG_LIBRARY_DIR", r"M:\AI\Bots\survival-rag\survivorlibrary"))
+
+# Which downloaded library categories `rag ingest` indexes. Everything gets downloaded, but most of
+# the library is not survival (radio magazines, law, architecture), and indexing all ~11,500 books
+# would take ~35 hours and outgrow the numpy store. Set RAG_LIBRARY_CATEGORIES=all to index everything,
+# or a comma list like "canning,fishing".
+CORE_LIBRARY_CATEGORIES = (
+    "survival_individual", "shelter", "canning", "food", "butchering", "trapping_hunting", "fishing",
+    "mushrooms", "medical_emergency", "medical_courses_us_army", "nbc", "sanitation", "soap",
+    "poultry", "livestock_rabbits_and_cavies", "cheese_and_butter",
+)  # fmt: skip
+_library_env = os.environ.get("RAG_LIBRARY_CATEGORIES", "")
+INDEX_LIBRARY_CATEGORIES: tuple[str, ...] | None = (
+    None if _library_env == "all"  # None = every downloaded category
+    else tuple(c.strip() for c in _library_env.split(",") if c.strip()) or CORE_LIBRARY_CATEGORIES
+)
+
 # Embedding model: turns text into a list of numbers (a "vector").
 # Texts that mean similar things get vectors that point the same way.
 # If you change this, you must re-run `rag ingest`: vectors from two models don't mix.

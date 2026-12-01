@@ -15,7 +15,11 @@ Rules:
 - If the sources do not answer the question, say so plainly. Do not fill gaps from memory.
 - Give quantities, times and temperatures exactly as the source states them.
 - Keep it short and practical: steps first, background after.
-- For medical, food-safety or water-safety steps, copy the source's warnings too."""
+- For medical, food-safety or water-safety steps, copy the source's warnings too.
+- Each source shows its publication year. Many are from the 1800s and early 1900s.
+  When sources disagree, follow the newest one and say the older advice is outdated.
+- Never give food-safety or medical advice from before 1950 as current practice.
+  If only an old source covers it, say how old it is and that modern guidance may differ."""
 
 
 def retrieve(index: Index, question: str, k: int = config.TOP_K) -> list[Hit]:
@@ -29,8 +33,14 @@ def retrieve(index: Index, question: str, k: int = config.TOP_K) -> list[Hit]:
 
 def build_prompt(question: str, hits: list[Hit]) -> str:
     """The 'augmented' part of RAG: paste the retrieved text in front of the question."""
-    blocks = [f"[{n}] {hit.chunk.title}, page {hit.chunk.page}\n{hit.chunk.text}" for n, hit in enumerate(hits, start=1)]
+    blocks = [f"[{n}] {source_label(hit)}\n{hit.chunk.text}" for n, hit in enumerate(hits, start=1)]
     return "Sources:\n\n" + "\n\n---\n\n".join(blocks) + f"\n\nQuestion: {question}"
+
+
+def source_label(hit: Hit) -> str:
+    """'Title (1917), page 12'. The year is there so old advice is visible to the model and the reader."""
+    year = f" ({hit.chunk.year})" if hit.chunk.year else " (year unknown)"
+    return f"{hit.chunk.title}{year}, page {hit.chunk.page}"
 
 
 def answer(question: str, hits: list[Hit]) -> Iterator[str]:

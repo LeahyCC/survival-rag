@@ -13,18 +13,18 @@ lets the page show the sources at once and the answer word by word.
 """
 
 import json
-from collections.abc import Callable, Iterator
+from collections.abc import Awaitable, Callable, Iterator
 from functools import cache
 
 import httpx
 import ollama
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, HTTPException, Request, Response
 from fastapi.responses import FileResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
 from survival_rag import ask, config
-from survival_rag.sources import load_sources
+from survival_rag.sources import all_sources
 from survival_rag.store import Hit, Index
 
 WEB_DIST = config.ROOT / "web" / "dist"
@@ -42,8 +42,9 @@ def create_app(load_index: Callable[[], Index] = Index) -> FastAPI:
     app = FastAPI(title="survival-rag")
     # Load the index on the first question, not at import, so tests can pass a fake.
     get_index = cache(load_index)
-    # Only files named in sources.toml can be served. A name from the URL never becomes a raw path.
-    pdf_files = {source.file for source in load_sources()}
+    # Only known sources can be served: the URL is looked up, never turned into a path.
+    # Every downloaded book can be opened, not only the indexed ones.
+    pdf_paths = {source.file: source.path for source in all_sources(categories=None)}
 
     @app.post("/api/ask")
     def ask_question(body: AskRequest) -> StreamingResponse:
@@ -54,12 +55,21 @@ def create_app(load_index: Callable[[], Index] = Index) -> FastAPI:
             raise HTTPException(503, f"Ollama is not answering: {error}") from error
         return StreamingResponse(_answer_events(question, hits), media_type="application/x-ndjson")
 
-    @app.get("/pdf/{file}")
+    @app.get("/pdf/{file:path}")  # library ids contain slashes: survivorlibrary/<category>/<name>
     def pdf(file: str) -> FileResponse:
-        path = config.RAW_DIR / file
-        if file not in pdf_files or not path.exists():
+        path = pdf_paths.get(file)
+        if path is None or not path.exists():
             raise HTTPException(404, "No such source")
         return FileResponse(path, media_type="application/pdf")
+
+    @app.middleware("http")
+    async def recheck_html(request: Request, call_next: Callable[[Request], Awaitable[Response]]) -> Response:
+        # Browsers cached index.html and kept running an old build after `npm run build`.
+        # The JS and CSS files get a new name each build, so only the HTML needs rechecking.
+        response = await call_next(request)
+        if response.headers.get("content-type", "").startswith("text/html"):
+            response.headers["Cache-Control"] = "no-cache"
+        return response
 
     if WEB_DIST.exists():
         app.mount("/", StaticFiles(directory=WEB_DIST, html=True), name="web")
@@ -85,6 +95,7 @@ def _source_json(n: int, hit: Hit) -> dict[str, object]:
         "title": chunk.title,
         "file": chunk.source_file,
         "page": chunk.page,
+        "year": chunk.year,
         "score": round(hit.score, 3),
         "text": chunk.text,
     }

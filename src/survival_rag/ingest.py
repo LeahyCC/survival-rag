@@ -5,7 +5,7 @@ import pymupdf
 from survival_rag import config, embeddings, store
 from survival_rag.chunking import split_text
 from survival_rag.cleaning import clean_text, find_running_headers, remove_noise_lines
-from survival_rag.sources import load_sources
+from survival_rag.sources import all_sources
 
 # Pages with less text than this are covers, blank pages or full-page images.
 MIN_PAGE_CHARS = 80
@@ -13,7 +13,7 @@ MIN_PAGE_CHARS = 80
 
 def build_index() -> None:
     chunks: list[store.Chunk] = []
-    for source in load_sources():
+    for source in all_sources():
         if not source.path.exists():
             print(f"  missing {source.file} (run `rag fetch`)")
             continue
@@ -28,7 +28,7 @@ def build_index() -> None:
             if len(text) < MIN_PAGE_CHARS:
                 continue
             for piece in split_text(text, config.CHUNK_CHARS, config.CHUNK_OVERLAP):
-                chunks.append(store.Chunk(source.file, source.title, page_number, piece))
+                chunks.append(store.Chunk(source.file, source.title, page_number, piece, source.year))
         print(f"  {len(chunks) - before:5} chunks  {source.title}  ({len(headers)} running headers removed)")
 
     if not chunks:

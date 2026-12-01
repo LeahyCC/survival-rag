@@ -18,6 +18,10 @@ def main() -> None:
     fetch = commands.add_parser("fetch", help="download the PDFs in sources.toml")
     fetch.add_argument("--force", action="store_true", help="download again even if present")
 
+    library = commands.add_parser("fetch-library", help="mirror survivorlibrary.com (~183 GB) to LIBRARY_DIR")
+    library.add_argument("categories", nargs="*", help="only these, e.g. food canning (default: all)")
+    library.add_argument("--workers", type=int, default=3, help="downloads at a time (default 3)")
+
     commands.add_parser("ingest", help="chunk and embed every PDF into the index")
 
     search = commands.add_parser("search", help="show the chunks a question retrieves (no LLM)")
@@ -39,6 +43,10 @@ def main() -> None:
         from survival_rag.sources import fetch_all
 
         fetch_all(force=args.force)
+    elif args.command == "fetch-library":
+        from survival_rag.library import fetch_library
+
+        fetch_library(only=args.categories or None, workers=args.workers)
     elif args.command == "ingest":
         from survival_rag.ingest import build_index
 
@@ -64,7 +72,7 @@ def main() -> None:
 def _search(question: str, k: int) -> None:
     for n, hit in enumerate(ask.retrieve(Index(), question, k), start=1):
         preview = hit.chunk.text[:300].replace("\n", " ")
-        print(f"\n[{n}] score {hit.score:.3f}  {hit.chunk.title}, page {hit.chunk.page}\n    {preview}...")
+        print(f"\n[{n}] score {hit.score:.3f}  {ask.source_label(hit)}\n    {preview}...")
 
 
 def _ask(question: str) -> None:
@@ -84,4 +92,4 @@ def _answer_one(index: Index, question: str) -> None:
         print(text, end="", flush=True)
     print("\n\nSources:")
     for n, hit in enumerate(hits, start=1):
-        print(f"  [{n}] {hit.chunk.title}, page {hit.chunk.page}  (score {hit.score:.2f})")
+        print(f"  [{n}] {ask.source_label(hit)}  (score {hit.score:.2f})")

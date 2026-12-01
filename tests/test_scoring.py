@@ -45,3 +45,10 @@ def test_every_case_points_at_a_real_source():
             assert file in files, f"{case.id}: unknown file {file}"
             assert int(page) >= 1
         assert case.refuse or case.must_contain, f"{case.id}: nothing to check in the answer"
+
+
+def test_source_label_shows_the_year_or_says_unknown():
+    from survival_rag.ask import source_label
+
+    assert source_label(Hit(Chunk("a.pdf", "Canning Guide", 12, "t", 1917), 0.5)) == "Canning Guide (1917), page 12"
+    assert source_label(Hit(Chunk("a.pdf", "Canning Guide", 12, "t"), 0.5)) == "Canning Guide (year unknown), page 12"

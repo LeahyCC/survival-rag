@@ -1,4 +1,4 @@
-"""Read sources.toml and download the PDFs it lists."""
+"""Every document the RAG can read: the curated list in sources.toml plus the survivorlibrary mirror."""
 
 import tomllib
 from dataclasses import dataclass
@@ -7,22 +7,35 @@ from pathlib import Path
 import httpx
 
 from survival_rag import config
+from survival_rag.library import list_books
 
 
 @dataclass(frozen=True)
 class Source:
-    file: str
+    file: str  # id used in citations and /pdf/ links, e.g. "survivorlibrary/canning/x-1917.pdf"
     title: str
-    url: str | None
-
-    @property
-    def path(self) -> Path:
-        return config.RAW_DIR / self.file
+    path: Path
+    url: str | None = None
+    year: int | None = None  # publication year, shown on citations so old advice is visible
 
 
 def load_sources() -> list[Source]:
+    """The curated documents in sources.toml (modern government guides)."""
     data = tomllib.loads(config.SOURCES_FILE.read_text(encoding="utf-8"))
-    return [Source(s["file"], s["title"], s.get("url")) for s in data["source"]]
+    return [
+        Source(s["file"], s["title"], config.RAW_DIR / s["file"], s.get("url"), s.get("year"))
+        for s in data["source"]
+    ]
+
+
+def all_sources(categories: tuple[str, ...] | None = config.INDEX_LIBRARY_CATEGORIES) -> list[Source]:
+    """sources.toml plus the finished library categories chosen for indexing (None = all of them)."""
+    library = [
+        Source(f"survivorlibrary/{book.category}/{book.path.name}", book.title, book.path, year=book.year)
+        for book in list_books()
+        if categories is None or book.category in categories
+    ]
+    return load_sources() + library
 
 
 def fetch_all(force: bool = False) -> None:

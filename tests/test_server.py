@@ -7,7 +7,7 @@ from fastapi.testclient import TestClient
 from survival_rag import ask, server
 from survival_rag.store import Chunk, Hit
 
-HIT = Hit(Chunk("epa-emergency-water-disinfection.pdf", "EPA water", 1, "Boil for one minute."), 0.71)
+HIT = Hit(Chunk("epa-emergency-water-disinfection.pdf", "EPA water", 1, "Boil for one minute.", 2015), 0.71)
 
 
 @pytest.fixture
@@ -28,6 +28,7 @@ def test_ask_streams_sources_then_tokens_then_done(client: TestClient) -> None:
         "title": "EPA water",
         "file": "epa-emergency-water-disinfection.pdf",
         "page": 1,
+        "year": 2015,
         "score": 0.71,
         "text": "Boil for one minute.",
     }
@@ -68,3 +69,23 @@ def test_model_failure_mid_answer_becomes_an_error_event(client: TestClient, mon
 @pytest.mark.parametrize("name", ["pyproject.toml", "..%2Fpyproject.toml", "not-a-source.pdf"])
 def test_pdf_only_serves_listed_sources(client: TestClient, name: str) -> None:
     assert client.get(f"/pdf/{name}").status_code == 404
+
+
+def test_library_pdfs_are_served_by_their_id(monkeypatch: pytest.MonkeyPatch, tmp_path) -> None:
+    from survival_rag import config
+
+    book_dir = tmp_path / "pdfs" / "canning"
+    book_dir.mkdir(parents=True)
+    (book_dir / ".done").write_text("x")
+    (book_dir / "old_book-1917.pdf").write_bytes(b"%PDF-1.4")
+    monkeypatch.setattr(config, "LIBRARY_DIR", tmp_path)
+    monkeypatch.setattr(ask, "retrieve", lambda index, question: [HIT])
+    client = TestClient(server.create_app(load_index=object))
+    assert client.get("/pdf/survivorlibrary/canning/old_book-1917.pdf").status_code == 200
+    assert client.get("/pdf/survivorlibrary/canning/../../pyproject.toml").status_code == 404
+
+
+def test_html_is_rechecked_so_new_builds_load(client: TestClient) -> None:
+    if not server.WEB_DIST.exists():
+        pytest.skip("web app not built")
+    assert client.get("/").headers["cache-control"] == "no-cache"

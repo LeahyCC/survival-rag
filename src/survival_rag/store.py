@@ -26,6 +26,7 @@ class Chunk:
     title: str
     page: int  # 1-based page in the PDF (not the number printed on the page)
     text: str
+    year: int | None = None  # publication year of the source, if known
 
 
 @dataclass(frozen=True)
