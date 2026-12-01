@@ -1,6 +1,6 @@
 import pytest
 
-from survival_rag.chunking import clean_text, split_text
+from survival_rag.chunking import split_text
 
 
 def test_short_text_is_one_chunk():
@@ -31,11 +31,3 @@ def test_long_paragraph_splits_on_sentence_end():
 def test_overlap_must_be_smaller_than_max():
     with pytest.raises(ValueError):
         split_text("x", 100, 100)
-
-
-def test_clean_text_turns_control_characters_into_spaces():
-    assert clean_text("process\x18time\x18for\x18Snap") == "process time for Snap"
-
-
-def test_clean_text_rejoins_hyphenated_words():
-    assert clean_text("purifi-\ncation") == "purification"

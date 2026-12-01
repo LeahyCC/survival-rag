@@ -58,7 +58,16 @@ answer  20/22 correct               (was 19)
 
 `#1` means the right page came back first. MRR (mean reciprocal rank) sums that up: 1.0 means always first, 0.5 means always second. Each run is saved to `data/evals/` with the settings that produced it, and the summary shows the previous score in brackets. Run it before and after every change.
 
-**Baseline (2026-11-30):** search 19/21, MRR 0.742, answers 20/22. Both failures were search misses: "green beans" (USDA says snap beans) and "poison signs" (the list is on a page search skipped). Every time search found the page, the answer was right. So search is the part to improve next, not the model.
+### Score history
+
+| Date | Change | Search | MRR | Answers |
+|---|---|---|---|---|
+| 2026-11-30 | baseline | 19/21 | 0.742 | 20/22 |
+| 2026-11-30 | strip running headers and contents lines | 19/21 | 0.746 | 20/22 |
+
+Both failures are search misses: "green beans" (USDA says snap beans) and "poison signs" (the list is on page 103, search goes elsewhere). Every time search found the page, the answer was right. So search is the part to improve, not the model.
+
+Answers are checked by whole-phrase matching. An early version used plain substring matching and passed an answer that said 75 minutes, because "25 min" matched inside "20-25 minutes". If phrase matching gets too fiddly, the next step is an LLM judge: a second model call that grades each answer against the expected fact.
 
 ## Web app
 
@@ -84,12 +93,15 @@ To work on the frontend with hot reload, run `uv run rag serve` and `npm --prefi
 |---|---|
 | `sources.toml` | the documents to download and index |
 | `src/survival_rag/config.py` | models, chunk size, top k |
+| `cleaning.py` | fix PDF text, drop running headers and contents lines |
 | `chunking.py` | split text into overlapping chunks |
 | `embeddings.py` | text to vectors through Ollama |
 | `store.py` | save and search vectors (plain numpy) |
 | `ingest.py` | PDFs to index |
 | `ask.py` | retrieve, build the prompt, stream the answer |
 | `server.py` | HTTP API for the web app, serves the PDFs and the built app |
+| `evals/questions.toml` | the test set |
+| `evals.py`, `scoring.py` | run the test set, score search and answers |
 | `web/src/` | React app: `App.tsx` page, `api.ts` stream reader, `Sources.tsx` source cards |
 
 ## Add a document
@@ -102,12 +114,12 @@ Put a PDF in `data/raw/`, add a `[[source]]` entry in `sources.toml` (leave out 
 
 - `qwen3.5:9b` gave the pint time (20 min) for quart jars of green beans. USDA says 25.
 - The 27B default gets 25, but still mixed up weighted-gauge pressure above 1,000 ft.
-- Word mismatch: USDA says "snap beans", people say "green beans". Search finds the table, but not always the page with the headspace.
+- Word mismatch: USDA says "snap beans", people say "green beans". When search misses the snap beans table, the model can grab a nearby one: once it answered 75 minutes, the time for dry beans in sauce.
 
 ## Next lessons (in order)
 
 1. ~~**Test set**~~: done, see above.
-2. **Clean the text:** every FM 21-76 page starts with the same reprint header, and the tables of contents get matched too. Both are noise in the search.
+2. ~~**Clean the text**~~: done. Removed 171 noise chunks, but the score barely moved (MRR 0.742 to 0.746).
 3. **Tables:** pull tables out as rows, so "Quarts | 25 min | 11 lb" stays together.
 4. **Hybrid search:** add keyword search (BM25) beside vectors, for exact terms like "FM 21-76" or "8.25%".
 5. **Reranker:** fetch 30 chunks, let a second model pick the best 6.

@@ -24,6 +24,9 @@ REFUSAL_PHRASES = (
     "can't answer",
     "do not include",
     "does not include",
+    "do not answer",
+    "does not answer",
+    "don't answer",
 )
 
 
@@ -36,7 +39,15 @@ def normalize(text: str) -> str:
 def missing_facts(answer: str, must_contain: list[list[str]]) -> list[str]:
     """Each item is a list of alternatives. Returns the first alternative of every item not found."""
     text = normalize(answer)
-    return [options[0] for options in must_contain if not any(normalize(o) in text for o in options)]
+    return [options[0] for options in must_contain if not any(_contains(text, o) for o in options)]
+
+
+def _contains(text: str, phrase: str) -> bool:
+    """Whole-phrase match. Plain substring matching gave false passes:
+    "25 min" matched inside "20-25 minutes" in an answer that said 75 minutes.
+    So the phrase cannot start after a letter, digit, dot or dash, or run into a following letter.
+    That means "25 minutes" must be listed as its own alternative next to "25 min"."""
+    return re.search(rf"(?<![\w.\-]){re.escape(normalize(phrase))}(?!\w)", text) is not None
 
 
 def is_refusal(answer: str) -> bool:

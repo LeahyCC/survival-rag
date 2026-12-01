@@ -1,9 +1,10 @@
-"""Build the index: PDF pages -> chunks -> vectors -> data/index/."""
+"""Build the index: PDF pages -> clean text -> chunks -> vectors -> data/index/."""
 
 import pymupdf
 
 from survival_rag import config, embeddings, store
-from survival_rag.chunking import clean_text, split_text
+from survival_rag.chunking import split_text
+from survival_rag.cleaning import clean_text, find_running_headers, remove_noise_lines
 from survival_rag.sources import load_sources
 
 # Pages with less text than this are covers, blank pages or full-page images.
@@ -16,16 +17,19 @@ def build_index() -> None:
         if not source.path.exists():
             print(f"  missing {source.file} (run `rag fetch`)")
             continue
-        before = len(chunks)
         with pymupdf.open(source.path) as pdf:
-            for page_number, page in enumerate(pdf, start=1):
-                # Chunks never cross a page, so every citation points at one exact page.
-                text = clean_text(page.get_text())
-                if len(text) < MIN_PAGE_CHARS:
-                    continue
-                for piece in split_text(text, config.CHUNK_CHARS, config.CHUNK_OVERLAP):
-                    chunks.append(store.Chunk(source.file, source.title, page_number, piece))
-        print(f"  {len(chunks) - before:5} chunks  {source.title}")
+            pages = [clean_text(page.get_text()) for page in pdf]
+        # Running headers are found per document: each PDF repeats its own.
+        headers = find_running_headers(pages)
+        before = len(chunks)
+        for page_number, raw in enumerate(pages, start=1):
+            # Chunks never cross a page, so every citation points at one exact page.
+            text = remove_noise_lines(raw, headers)
+            if len(text) < MIN_PAGE_CHARS:
+                continue
+            for piece in split_text(text, config.CHUNK_CHARS, config.CHUNK_OVERLAP):
+                chunks.append(store.Chunk(source.file, source.title, page_number, piece))
+        print(f"  {len(chunks) - before:5} chunks  {source.title}  ({len(headers)} running headers removed)")
 
     if not chunks:
         raise SystemExit("Nothing to index. Run `rag fetch` first.")

@@ -5,7 +5,8 @@
 #
 # `expect` is "file:page" (page = page number in the PDF, same as the citations).
 # Each `must_contain` item is a list of alternatives; any one of them counts.
-# Matching ignores case and markdown bold.
+# Matching ignores case and markdown bold, and only matches whole phrases:
+# "25 min" does not match "25 minutes", so list both. See scoring.py.
 #
 # Every fact here was checked against the PDF page it points to.
 # Some questions use everyday words on purpose ("green beans", "ground beef")
@@ -49,13 +50,13 @@ must_contain = [["5 drops", "five drops"]]
 id = "can-green-beans-time"
 question = "How long do I pressure can green beans in quart jars?"
 expect = ["usda-canning-4-vegetables.pdf:9"]
-must_contain = [["25 min", "25-min"]]
+must_contain = [["25 min", "25 minutes", "25-min"]]
 
 [[case]]
 id = "can-snap-beans-weighted"
 question = "What pressure do I use for snap beans in a weighted-gauge canner at 3,000 feet?"
 expect = ["usda-canning-4-vegetables.pdf:9"]
-must_contain = [["15 lb", "15 pounds", "15 psi"]]
+must_contain = [["15 lb", "15 lbs", "15 pounds", "15 psi"]]
 
 [[case]]
 id = "can-snap-beans-headspace"
@@ -79,7 +80,7 @@ must_contain = [["2 tablespoons", "two tablespoons", "2 tbsp"]]
 id = "can-ground-beef"
 question = "How long do I pressure can ground beef in quart jars?"
 expect = ["usda-canning-5-meat-fish.pdf:6"]
-must_contain = [["90 min", "90-min"]]
+must_contain = [["90 min", "90 minutes", "90-min"]]
 
 [[case]]
 id = "can-vinegar-acidity"

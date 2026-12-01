@@ -3,18 +3,6 @@
 import re
 
 
-def clean_text(text: str) -> str:
-    """Undo common PDF extraction mess so chunks read like prose."""
-    text = text.replace("­", "")  # soft hyphens
-    # Some PDFs (the USDA canning tables) encode spaces as control characters like \x18.
-    # Left alone, "process time" becomes "processtime" and neither search can match it.
-    text = re.sub(r"[\x00-\x08\x0b-\x1f\x7f�]", " ", text)
-    text = re.sub(r"(\w)-\n(\w)", r"\1\2", text)  # re-join words hyphenated across lines
-    text = re.sub(r"[ \t]+", " ", text)
-    text = re.sub(r"\n{3,}", "\n\n", text)
-    return text.strip()
-
-
 def split_text(text: str, max_chars: int, overlap: int) -> list[str]:
     """Pack paragraphs into chunks of at most `max_chars`.
 

@@ -10,7 +10,15 @@ def hit(file: str, page: int) -> Hit:
 
 def test_missing_facts_accepts_any_alternative_and_ignores_bold():
     answer = "Process for **25 minutes** at 11 lb."
-    assert missing_facts(answer, [["25 min", "25-min"], ["11 lb"]]) == []
+    assert missing_facts(answer, [["25 min", "25 minutes"], ["11 lb"]]) == []
+
+
+def test_missing_facts_needs_whole_phrases():
+    # Real false pass: this answer said 75 minutes, but "25 min" matched inside "20-25 minutes".
+    assert missing_facts("75 minutes, typically 20-25 minutes for pints", [["25 min", "25 minutes"]]) == ["25 min"]
+    assert missing_facts("Wait 125 minutes.", [["25 minutes"]]) == ["25 minutes"]
+    assert missing_facts("Heat to 240°F.", [["240"]]) == []
+    assert missing_facts("Use 5% vinegar.", [["5%"]]) == []
 
 
 def test_missing_facts_reports_what_is_absent():
@@ -19,6 +27,7 @@ def test_missing_facts_reports_what_is_absent():
 
 def test_is_refusal_handles_curly_apostrophes():
     assert is_refusal("The sources don’t contain anything about rifles.")
+    assert is_refusal("The sources provided do not answer the question.")
     assert not is_refusal("Use a .308 rifle.")
 
 
