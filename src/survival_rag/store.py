@@ -14,6 +14,7 @@ from dataclasses import asdict, dataclass
 import numpy as np
 
 from survival_rag import config
+from survival_rag.keyword import BM25, reciprocal_rank_fusion
 
 CHUNKS_FILE = config.INDEX_DIR / "chunks.jsonl"
 VECTORS_FILE = config.INDEX_DIR / "vectors.npy"
@@ -50,8 +51,29 @@ class Index:
         with CHUNKS_FILE.open(encoding="utf-8") as f:
             self.chunks = [Chunk(**json.loads(line)) for line in f]
         self.vectors = np.load(VECTORS_FILE)
+        # The keyword index is built on load (well under a second for ~1,200 chunks), not saved.
+        self.keywords = BM25([c.text for c in self.chunks])
 
-    def search(self, query_vector: np.ndarray, k: int) -> list[Hit]:
-        scores = self.vectors @ query_vector
-        best = np.argsort(scores)[::-1][:k]
-        return [Hit(self.chunks[i], float(scores[i])) for i in best]
+    def search(self, query: str, query_vector: np.ndarray, k: int, mode: str = config.SEARCH_MODE) -> list[Hit]:
+        similarity = self.vectors @ query_vector
+        if mode == "vector":
+            order = _top(similarity, k)
+        elif mode == "keyword":
+            order = _keyword_ranking(self.keywords.scores(query), k)
+        elif mode == "hybrid":
+            vector_ranking = _top(similarity, config.HYBRID_CANDIDATES)
+            keyword_ranking = _keyword_ranking(self.keywords.scores(query), config.HYBRID_CANDIDATES)
+            order = reciprocal_rank_fusion([vector_ranking, keyword_ranking])[:k]
+        else:
+            raise ValueError(f"Unknown search mode {mode!r}: use vector, keyword or hybrid")
+        # Hit.score is always cosine similarity, so the "match" number means the same in every mode.
+        return [Hit(self.chunks[i], float(similarity[i])) for i in order]
+
+
+def _top(scores: np.ndarray, n: int) -> list[int]:
+    return np.argsort(-scores)[:n].tolist()
+
+
+def _keyword_ranking(scores: np.ndarray, n: int) -> list[int]:
+    """Top chunks by BM25, leaving out chunks that share no word with the question."""
+    return [i for i in _top(scores, n) if scores[i] > 0]

@@ -31,6 +31,17 @@ CHUNK_OVERLAP = 150
 # How many chunks to hand the chat model per question.
 TOP_K = 6
 
+# How chunks are found: "vector" (meaning), "keyword" (BM25, exact words) or "hybrid" (both, merged).
+# Vector is the default because it scored best on the test set (2026-11-30):
+#   vector MRR 0.746, hybrid 0.617, keyword 0.601. Giving keyword less weight in the merge
+#   never beat vector alone either. Keyword search helps with exact codes and names,
+#   and these questions are everyday words. See the README score history.
+# Override for one run with RAG_SEARCH, e.g. to compare modes with `rag eval --search-only`.
+SEARCH_MODE = os.environ.get("RAG_SEARCH", "vector")
+
+# In hybrid mode, how many top results from each search go into the merge.
+HYBRID_CANDIDATES = 30
+
 # Qwen3-Embedding is trained to see an instruction before a *query*, but not before documents.
 # Leaving this off still works, just a little worse. See the model card.
 QUERY_INSTRUCTION = (

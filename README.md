@@ -64,8 +64,16 @@ answer  20/22 correct               (was 19)
 |---|---|---|---|---|
 | 2026-11-30 | baseline | 19/21 | 0.742 | 20/22 |
 | 2026-11-30 | strip running headers and contents lines | 19/21 | 0.746 | 20/22 |
+| 2026-11-30 | keyword search only (BM25) | 17/21 | 0.601 | not run |
+| 2026-11-30 | hybrid: vector + keyword, merged | 19/21 | 0.617 | not run |
 
 Both failures are search misses: "green beans" (USDA says snap beans) and "poison signs" (the list is on page 103, search goes elsewhere). Every time search found the page, the answer was right. So search is the part to improve, not the model.
+
+**Keyword search did not pay off here.** Hybrid found the poison page but lost hypothermia: the question says "hypothermic", the manual says "hypothermia", and keyword search sees two different words. Giving keyword less weight in the merge never beat vector alone. Keyword search shines on exact codes and names (part numbers, "FM 21-76"); these questions use everyday words. Vector stays the default. Try the others with `$env:RAG_SEARCH = "hybrid"` or `"keyword"`.
+
+Both missed pages rank 10th in the top 30, just outside the 6 the model sees. That points at a reranker next.
+
+Careful with tuning: 21 questions is a small set. A setting that wins by one question may not win on the next 21.
 
 Answers are checked by whole-phrase matching. An early version used plain substring matching and passed an answer that said 75 minutes, because "25 min" matched inside "20-25 minutes". If phrase matching gets too fiddly, the next step is an LLM judge: a second model call that grades each answer against the expected fact.
 
@@ -96,7 +104,8 @@ To work on the frontend with hot reload, run `uv run rag serve` and `npm --prefi
 | `cleaning.py` | fix PDF text, drop running headers and contents lines |
 | `chunking.py` | split text into overlapping chunks |
 | `embeddings.py` | text to vectors through Ollama |
-| `store.py` | save and search vectors (plain numpy) |
+| `store.py` | save vectors, search in vector, keyword or hybrid mode |
+| `keyword.py` | BM25 keyword search and rank fusion (hand-written, ~60 lines) |
 | `ingest.py` | PDFs to index |
 | `ask.py` | retrieve, build the prompt, stream the answer |
 | `server.py` | HTTP API for the web app, serves the PDFs and the built app |
@@ -120,9 +129,9 @@ Put a PDF in `data/raw/`, add a `[[source]]` entry in `sources.toml` (leave out 
 
 1. ~~**Test set**~~: done, see above.
 2. ~~**Clean the text**~~: done. Removed 171 noise chunks, but the score barely moved (MRR 0.742 to 0.746).
-3. **Tables:** pull tables out as rows, so "Quarts | 25 min | 11 lb" stays together.
-4. **Hybrid search:** add keyword search (BM25) beside vectors, for exact terms like "FM 21-76" or "8.25%".
-5. **Reranker:** fetch 30 chunks, let a second model pick the best 6.
+3. ~~**Hybrid search**~~: done. Keyword search (BM25) plus vectors, merged by rank. It did not beat vectors alone on this set; see the score history.
+4. **Reranker:** fetch 30 chunks, let a second model pick the best 6. Both missed pages sit at rank 10, so this is the best bet.
+5. **Tables:** pull tables out as rows, so "Quarts | 25 min | 11 lb" stays together.
 6. **Query rewriting:** have the LLM expand "green beans" to "snap beans" before searching.
 7. **More sources:** Army first aid (FM 4-25.11) and the newer survival manual (ATP 3-50.21). The copies found online block scripts, so download them by hand.
 

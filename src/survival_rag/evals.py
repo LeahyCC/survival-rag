@@ -128,6 +128,7 @@ def _save(summary: dict[str, object], results: list[Result], seconds: float) -> 
             "chunk_chars": config.CHUNK_CHARS,
             "chunk_overlap": config.CHUNK_OVERLAP,
             "top_k": config.TOP_K,
+            "search_mode": config.SEARCH_MODE,
         },
         "summary": summary,
         "results": [r.__dict__ for r in results],

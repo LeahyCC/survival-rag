@@ -18,7 +18,7 @@ Rules:
 
 
 def retrieve(index: Index, question: str, k: int = config.TOP_K) -> list[Hit]:
-    return index.search(embeddings.embed_query(question), k)
+    return index.search(question, embeddings.embed_query(question), k)
 
 
 def build_prompt(question: str, hits: list[Hit]) -> str:
