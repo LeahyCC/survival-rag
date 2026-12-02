@@ -197,9 +197,10 @@ export function Preview({ pageId }: { pageId: number }) {
         <div className="original">
           <h3>Original page</h3>
           {/* The address is our stored copy, never the live site.
-              Why not an empty sandbox attribute: Chromium then gives the frame an opaque origin and its local
-              network rules treat that as public, so the request to our localhost address is never
-              sent and the frame stays blank.
+              Why not an empty sandbox attribute: in the Chromium browser we tested (2026-12-01), the
+              request from a frame with an opaque origin to our localhost address was refused before it
+              was sent (net::ERR_BLOCKED_BY_CLIENT), so the frame stayed blank. Other browsers may
+              allow it, but this form works in all of them and is just as sealed.
               Why this is still safe: the response carries a Content-Security-Policy "sandbox"
               header with no flags (server.py, original_csp), which re-seals the loaded document as
               opaque and script-free. With no scripts able to run, the same-origin flag grants

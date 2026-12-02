@@ -545,7 +545,7 @@ def test_the_page_has_no_outside_address() -> None:
     page = (web / "picker.html").read_text(encoding="utf-8")
     assert "http://" not in page and "https://" not in page
     iframe_source = (web / "src" / "picker" / "Preview.tsx").read_text(encoding="utf-8")
-    # Exactly this flag: sandbox="" never sends the request in Chromium, and anything more (forms,
+    # Exactly this flag: sandbox="" had its request refused in the Chromium we tested, and anything more (forms,
     # popups, scripts) is not needed. The sealed document comes from the response header, tested below.
     assert 'sandbox="allow-same-origin"' in iframe_source
     assert iframe_source.count("sandbox=") == 1
