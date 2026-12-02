@@ -436,6 +436,23 @@ class Staging:
         fields["headers"] = json.loads(fields["headers"])
         return PageDetail(**fields, sections=[StagedSection(**dict(s)) for s in sections])
 
+    def raw_html(self, page_id: int) -> str | None:
+        """The stored page exactly as fetched. Kept apart from get_page so listing never loads it."""
+        with self._connect() as conn:
+            row = conn.execute("SELECT raw_html FROM pages WHERE id = ?", (page_id,)).fetchone()
+        return None if row is None else str(row["raw_html"])
+
+    def recent_jobs(self, limit: int = 20) -> list[Job]:
+        """Newest first, without their events (a long crawl has hundreds)."""
+        with self._connect() as conn:
+            rows = conn.execute("SELECT * FROM jobs ORDER BY id DESC LIMIT ?", (limit,)).fetchall()
+        return [Job(**dict(row)) for row in rows]
+
+    def running_job_id(self) -> int | None:
+        with self._connect() as conn:
+            row = conn.execute("SELECT id FROM jobs WHERE status = 'running' ORDER BY id LIMIT 1").fetchone()
+        return None if row is None else int(row["id"])
+
     def job(self, job_id: int) -> Job | None:
         with self._connect() as conn:
             row = conn.execute("SELECT * FROM jobs WHERE id = ?", (job_id,)).fetchone()
@@ -475,6 +492,16 @@ class Staging:
                 "UPDATE jobs SET status = ?, message = ?, finished_at = ? WHERE id = ?",
                 (status, message, self._now().isoformat(), job_id),
             )
+
+    def fail_running_jobs(self, message: str) -> int:
+        """End every job still marked running. For server start: no crawl thread survives a restart,
+        so a leftover running row is a dead crawl that would otherwise block new ones for good."""
+        with self._write() as conn:
+            cursor = conn.execute(
+                "UPDATE jobs SET status = 'failed', message = ?, finished_at = ? WHERE status = 'running'",
+                (message, self._now().isoformat()),
+            )
+            return cursor.rowcount
 
 
 # --- duplicate flags ----------------------------------------------------------------------------------
@@ -570,14 +597,19 @@ def run_crawl_job(
     *,
     fetcher_factory: Callable[[PageCache], Fetcher] = lambda cache: Fetcher(cache=cache),
     progress: Callable[[CrawlEvent, bool], None] | None = None,
+    job_id: int | None = None,
 ) -> int:
     """Crawl `url` into staging and return the job id. The job ends done, blocked or failed.
+
+    `job_id` is for a caller that made the job row first (the web server does, so it can answer the
+    request with the id before the crawl thread has started). Without it the job is created here.
 
     `fetcher_factory` gets the cache to give the Fetcher; tests pass one built on the fake site.
     `progress` is called after each event is stored, with True when the page came from staging.
     A block is not an exception: the fetcher reports it as an event and the job ends as blocked.
     """
-    job_id = staging.create_job(url, max_pages, max_depth)
+    if job_id is None:
+        job_id = staging.create_job(url, max_pages, max_depth)
     cache = _JobCache(staging)
     block_reasons: list[str] = []
 

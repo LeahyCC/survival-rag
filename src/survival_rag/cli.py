@@ -1,4 +1,4 @@
-"""Command line: rag fetch | ingest | search | ask | picker-crawl | picker-clean | picker-list."""
+"""Command line: rag fetch | ingest | search | ask | picker-crawl | picker-clean | picker-list | picker."""
 
 import argparse
 import io
@@ -56,6 +56,9 @@ def main() -> None:
     listing.add_argument("--status", choices=("staged", "approved", "rejected"))
     listing.add_argument("--search", help="only pages whose title, URL or text contains this")
 
+    picker = commands.add_parser("picker", help="run the Corpus Picker web page (step 4)")
+    picker.add_argument("--port", type=int, default=config.PICKER_PORT)
+
     args = parser.parse_args()
     if args.command == "fetch":
         from survival_rag.sources import fetch_all
@@ -91,6 +94,8 @@ def main() -> None:
         _picker_clean(args.file, args.url)
     elif args.command == "picker-list":
         _picker_list(args.status, args.search)
+    elif args.command == "picker":
+        _picker(args.port)
 
 
 def _search(question: str, k: int) -> None:
@@ -155,6 +160,18 @@ def _picker_crawl(url: str, max_pages: int, max_depth: int, save_dir: Path | Non
     print(f"Job {job.id} {job.status}" + (f": {job.message}" if job.message else ""))
     if job.status in ("blocked", "failed"):
         raise SystemExit(1)
+
+
+def _picker(port: int) -> None:
+    import uvicorn
+
+    from survival_rag.picker.server import LOCAL_HOST, create_app
+    from survival_rag.picker.staging import DB_NAME, Staging
+
+    staging = Staging(config.PICKER_STAGING_DIR / DB_NAME)
+    # LOCAL_HOST only: the page holds whole scraped pages and is for this PC, not the network.
+    print(f"Open http://{LOCAL_HOST}:{port}", flush=True)  # flush: uvicorn takes over before a pipe would show it
+    uvicorn.run(create_app(staging, port=port), host=LOCAL_HOST, port=port)
 
 
 def _picker_list(status: str | None, search: str | None) -> None:
