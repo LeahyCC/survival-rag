@@ -9,6 +9,7 @@ dependencies = [
     "httpx>=0.28",
     "numpy>=2.1",
     "ollama>=0.6",
+    "protego>=0.7.0",
     "pymupdf>=1.26",
     "uvicorn>=0.55.0",
 ]

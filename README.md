@@ -140,6 +140,18 @@ uv run rag serve
 
 To work on the frontend with hot reload, run `uv run rag serve` and `npm --prefix web run dev` in two terminals, then open http://localhost:5173.
 
+## Corpus Picker (in progress)
+
+Goal: crawl a site, preview the cleaned text, tick what to keep, tag it, then export only the approved pages to a corpus folder. Only step 1, the fetcher, exists so far:
+
+```powershell
+uv run rag picker-crawl https://www.ready.gov/drought --max-pages 5 --save-dir $env:TEMP\crawl-out
+```
+
+`--save-dir` points outside the repo on purpose, so crawled pages never end up in Git. Start from the site's real host (`https://www.ready.gov`, not `https://ready.gov`): a redirect to another host is skipped.
+
+It prints one line per URL (status and size, or why it was skipped) and saves each page's HTML. It stays on one host, obeys robots.txt (including `*` and `$` rules), waits 1 to 2 seconds between requests, and refuses private and local addresses. If the site answers 403, 429 or 503, or serves a challenge page, the whole crawl stops and says so. It never retries or works around a block.
+
 ## Where things live
 
 | File | Job |
@@ -153,6 +165,7 @@ To work on the frontend with hot reload, run `uv run rag serve` and `npm --prefi
 | `store.py` | save vectors, search in vector, keyword or hybrid mode |
 | `keyword.py` | BM25 keyword search and rank fusion (hand-written, ~60 lines) |
 | `rerank.py` | rate the top 30 with a chat model, keep the best 6 |
+| `picker/` | Corpus Picker fetcher: `guard.py` (private-address check), `robots.py`, `fetch.py` (crawl) |
 | `ingest.py` | PDFs to index |
 | `ask.py` | retrieve, build the prompt, stream the answer |
 | `server.py` | HTTP API for the web app, serves the PDFs and the built app |

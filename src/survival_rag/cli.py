@@ -2,7 +2,10 @@
 
 import argparse
 import io
+import re
 import sys
+from pathlib import Path
+from urllib.parse import urlsplit
 
 from survival_rag import ask, config
 from survival_rag.store import Index
@@ -38,6 +41,12 @@ def main() -> None:
     serve = commands.add_parser("serve", help="run the web app and API")
     serve.add_argument("--port", type=int, default=8000)
 
+    crawl = commands.add_parser("picker-crawl", help="crawl one site politely and list the pages (Corpus Picker, step 1)")
+    crawl.add_argument("url")
+    crawl.add_argument("--max-pages", type=int, default=config.PICKER_MAX_PAGES)
+    crawl.add_argument("--max-depth", type=int, default=config.PICKER_MAX_DEPTH)
+    crawl.add_argument("--save-dir", type=Path, help="write each page's HTML into this folder")
+
     args = parser.parse_args()
     if args.command == "fetch":
         from survival_rag.sources import fetch_all
@@ -67,6 +76,8 @@ def main() -> None:
         # 127.0.0.1 only: the app is for this PC, not the network.
         print(f"Open http://127.0.0.1:{args.port}")
         uvicorn.run(create_app(), host="127.0.0.1", port=args.port)
+    elif args.command == "picker-crawl":
+        _picker_crawl(args.url, args.max_pages, args.max_depth, args.save_dir)
 
 
 def _search(question: str, k: int) -> None:
@@ -93,3 +104,31 @@ def _answer_one(index: Index, question: str) -> None:
     print("\n\nSources:")
     for n, hit in enumerate(hits, start=1):
         print(f"  [{n}] {ask.source_label(hit)}  (score {hit.score:.2f})")
+
+
+def _picker_crawl(url: str, max_pages: int, max_depth: int, save_dir: Path | None) -> None:
+    from survival_rag.picker.fetch import Blocked, CrawlEvent, FetchedPage, Fetcher, Skipped
+
+    if save_dir:
+        save_dir.mkdir(parents=True, exist_ok=True)
+    saved = 0
+
+    def show(event: CrawlEvent) -> None:
+        nonlocal saved
+        if isinstance(event, FetchedPage):
+            print(f"{event.status}  {event.size:>9,} B  {event.final_url}")
+            if save_dir:
+                saved += 1
+                # The URL decides the file name, so keep only safe characters; the counter keeps names unique.
+                slug = re.sub(r"[^A-Za-z0-9._-]+", "_", urlsplit(event.final_url)._replace(scheme="").geturl()).strip("_")
+                (save_dir / f"{saved:03d}-{slug[:100]}.html").write_text(event.html, encoding="utf-8")
+        elif isinstance(event, Skipped):
+            print(f"SKIP  {event.reason}  {event.url}")
+        elif isinstance(event, Blocked):
+            print(f"BLOCKED  {event.status or '-'}  {event.reason}  {event.url}")
+
+    with Fetcher() as fetcher:
+        result = fetcher.crawl(url, max_pages=max_pages, max_depth=max_depth, progress=show)
+    print(f"{len(result.pages)} pages, {len(result.skipped)} skipped, {len(result.blocked)} blocked")
+    if result.blocked:
+        raise SystemExit(1)

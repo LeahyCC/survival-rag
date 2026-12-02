@@ -29,7 +29,7 @@ PAUSE_SECONDS = 1.0  # between page requests
 # Three at a time (~1 day) was Colin's call on 2026-12-01, weighed against load on a volunteer-run site.
 DOWNLOAD_WORKERS = 3
 CHUNK_BYTES = 1024 * 1024
-HEADERS = {"User-Agent": "survival-rag (personal offline archive)"}
+HEADERS = {"User-Agent": config.USER_AGENT}
 
 # The ZIP link on each category page is unquoted: <a href=https://.../library/Canning.ZIP ...>
 _ZIP_LINK = re.compile(r"""href=["']?(https://www\.survivorlibrary\.com/library/[^"'\s>]+\.zip)""", re.I)

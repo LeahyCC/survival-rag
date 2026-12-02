@@ -74,3 +74,32 @@ QUERY_INSTRUCTION = (
     "Instruct: Given a survival or preparedness question, "
     "retrieve passages from field manuals and guides that answer it\nQuery: "
 )
+
+# --- Corpus Picker crawler (src/survival_rag/picker/) ---
+# One User-Agent for every polite fetch. No name or email in it, on purpose.
+USER_AGENT = "survival-rag (personal offline archive)"
+# robots.txt rules are matched on the short product token, not the whole string.
+ROBOTS_TOKEN = "survival-rag"
+
+# Biggest page body we keep. A bigger one is skipped, not truncated, so we never stage half a page.
+PICKER_MAX_BODY_BYTES = 5 * 1024 * 1024
+
+# A 200 HTML page smaller than this is almost always a block or interstitial page, so it stops the crawl.
+PICKER_MIN_HTML_BYTES = 512
+
+# Random pause (seconds) between requests to one host. A robots.txt Crawl-delay above
+# PICKER_CRAWL_DELAY_FLOOR overrides it, because the site asked for more.
+PICKER_DELAY_SECONDS = (1.0, 2.0)
+PICKER_CRAWL_DELAY_FLOOR = 2.0
+
+# Retries only for connection errors, timeouts and 500/502/504. The waits are long on purpose:
+# a struggling server needs room, so we never hammer it.
+PICKER_RETRY_STATUSES = (500, 502, 504)
+PICKER_RETRY_BACKOFF_SECONDS = (5.0, 15.0)
+
+PICKER_MAX_REDIRECTS = 5
+PICKER_TIMEOUT_SECONDS = 30.0
+
+# Defaults for `rag picker-crawl`.
+PICKER_MAX_PAGES = 25
+PICKER_MAX_DEPTH = 2
