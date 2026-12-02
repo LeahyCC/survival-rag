@@ -1,0 +1,2 @@
+# Keep LF in the repo and on disk, so prettier (endOfLine: lf) and git agree on Windows.
+* text=auto eol=lf
