@@ -13,7 +13,6 @@ dependencies = [
     "protego>=0.7.0",
     "pymupdf>=1.26",
     "selectolax>=1.0.2",
-    "trafilatura>=2.4.0",
     "uvicorn>=0.55.0",
 ]
 
