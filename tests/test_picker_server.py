@@ -17,7 +17,7 @@ from picker_fakes import html, make
 from survival_rag import cli, config
 from survival_rag.picker import server
 from survival_rag.picker.fetch import FetchedPage
-from survival_rag.picker.server import API, APP_CSP, ORIGINAL_CSP, TOKEN_HEADER, CrawlRequest, create_app
+from survival_rag.picker.server import API, APP_CSP, TOKEN_HEADER, CrawlRequest, create_app, original_csp
 from survival_rag.picker.staging import Staging, run_crawl_job
 
 FIXTURES = Path(__file__).parent / "fixtures"
@@ -227,7 +227,7 @@ def test_every_response_has_the_security_headers_and_the_app_csp(staging: Stagin
     for response in responses:
         assert response.headers["x-content-type-options"] == "nosniff", response.request.url
         assert response.headers["referrer-policy"] == "no-referrer", response.request.url
-        assert response.headers["content-security-policy"] in (APP_CSP, ORIGINAL_CSP), response.request.url
+        assert response.headers["content-security-policy"] in (APP_CSP, original_csp(PORT)), response.request.url
 
 
 def test_app_csp_is_the_agreed_policy_and_the_page_gets_it(staging: Staging, site: Site, tmp_path: Path) -> None:
@@ -493,8 +493,14 @@ def test_original_is_the_stored_page_made_safe_and_sandboxed(client: TestClient,
     response = client.get(f"{API}/pages/{page_id}/original")
     assert response.status_code == 200
     assert response.headers["content-type"] == "text/html; charset=utf-8"
-    assert response.headers["content-security-policy"] == ORIGINAL_CSP
-    assert response.headers["content-security-policy"].startswith("sandbox;")
+    csp = response.headers["content-security-policy"]
+    assert csp == original_csp(PORT)
+    assert csp.startswith("sandbox;")
+    # Both ancestors are named. 'self' must not come back: with `sandbox` the document has an opaque
+    # origin, 'self' matches no ancestor, and the browser refuses to draw the frame (a blank view).
+    # TestClient cannot render a frame, so this only pins the header; the frame needs a real browser.
+    assert f"frame-ancestors http://127.0.0.1:{PORT} http://localhost:{PORT}" in csp
+    assert "'self'" not in csp
     assert response.headers["x-content-type-options"] == "nosniff"
 
     body = response.text.lower()

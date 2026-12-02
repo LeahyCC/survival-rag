@@ -56,7 +56,16 @@ APP_CSP = (
 # For the stored page inside the iframe. `sandbox` repeats the iframe's own sandbox as a header, so
 # opening the address directly in a tab is sandboxed too. Everything but inline styles and inline
 # pictures is blocked, so the stored page cannot reach the network even if the sanitizer misses a tag.
-ORIGINAL_CSP = "sandbox; default-src 'none'; style-src 'unsafe-inline'; img-src data:; frame-ancestors 'self'"
+#
+# frame-ancestors names the two allowed origins and does not use 'self'. `sandbox` gives this document
+# an opaque origin, and 'self' then matches no ancestor, so Chrome refused to frame it and the view
+# was blank. The ancestor that frames it is our own app page, on one of the two hosts we accept.
+def original_csp(port: int) -> str:
+    return (
+        "sandbox; default-src 'none'; style-src 'unsafe-inline'; img-src data:; "
+        f"frame-ancestors http://{LOCAL_HOST}:{port} http://localhost:{port}"
+    )
+
 
 # A "select all" is one page of results, so a request never needs more ids than that many rows of
 # sections. The cap only stops a runaway request.
@@ -121,6 +130,7 @@ def create_app(
     app = FastAPI(title="survival-rag picker")
     token = secrets.token_urlsafe(32)  # new on every start, so a stale or guessed one never works
     allowed_hosts = {f"{LOCAL_HOST}:{port}", f"localhost:{port}"}
+    original_csp_header = original_csp(port)
     start_lock = threading.Lock()
     # A crawl thread dies with the process, so a job still marked running now is a dead crawl, and
     # would answer 409 to every new crawl for good.
@@ -204,7 +214,7 @@ def create_app(
         return Response(
             sanitize_original(raw_html),
             media_type="text/html; charset=utf-8",
-            headers={"Content-Security-Policy": ORIGINAL_CSP},
+            headers={"Content-Security-Policy": original_csp_header},
         )
 
     @app.post(f"{API}/pages/status")

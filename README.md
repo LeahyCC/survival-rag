@@ -191,7 +191,7 @@ Then open http://127.0.0.1:8001. The script builds `web/` the first time (delete
 - **Ticks:** ticking a page sets all its sections. Ticking one section changes only that section, and the page's own status stays as it was. Export (step 6) will read the section ticks.
 - **Safe by default:** it listens on 127.0.0.1 only (`--port` to change it; 8000 is `rag serve`). Every request must name `127.0.0.1` or `localhost` as its host, and every change needs a token that is new at each start, so another website cannot drive it. The original page is the stored copy with scripts, frames and off-page links stripped, shown in a sandboxed frame that cannot load anything. Scraped text is never shown as HTML.
 - **Undo:** approvals are rows in `picker.db`, so "Back to staged" undoes them. To undo everything, stop the page and delete `picker.db` (and its `-wal` and `-shm` files).
-- **Working on it:** run `uv run rag picker` and `npm --prefix web run dev`, then open http://localhost:5173/picker.html. The Vite dev server passes `/picker/api` to port 8001.
+- **Working on it:** the picker runs from the build, not the Vite dev server. After a change run `npm --prefix web run build`, then `uv run rag picker`. Its API only accepts its own host and origin (127.0.0.1:8001 or localhost:8001), so it cannot sit behind the dev server's proxy, and those checks are not loosened for dev.
 
 ## Where things live
 

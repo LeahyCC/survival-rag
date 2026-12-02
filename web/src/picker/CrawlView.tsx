@@ -189,7 +189,9 @@ export function CrawlView() {
 
           {job.status !== 'running' && fetchedCount > 0 && (
             <p>
-              <a href={pagesHash(job.id)}>Review the {fetchedCount} pages from this crawl</a>
+              <a href={pagesHash(job.id)}>
+                Review the {fetchedCount} {fetchedCount === 1 ? 'page' : 'pages'} from this crawl
+              </a>
             </p>
           )}
 
