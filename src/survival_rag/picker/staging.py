@@ -26,7 +26,7 @@ from urllib.parse import urlsplit
 from survival_rag import config
 from survival_rag.picker.clean import clean_page
 from survival_rag.picker.fetch import Blocked, CrawlEvent, FetchedPage, Fetcher, PageCache, Skipped
-from survival_rag.picker.tags import PageTags, Preset, check_approval, load_presets, validate_tags
+from survival_rag.picker.tags import PageTags, Preset, check_approval, keeps_approval, load_presets, validate_tags
 
 Status = Literal["staged", "approved", "rejected"]
 JobStatus = Literal["running", "done", "blocked", "failed"]
@@ -453,18 +453,46 @@ class Staging:
 
     def set_page_tags(
         self, page_ids: Sequence[int], topics: Sequence[str], license: str | None, safety_tags: Sequence[str]
-    ) -> None:
-        """Replace the tags on these pages. A value outside the vocabulary raises tags.TagError before
-        anything is written.
+    ) -> list[int]:
+        """Replace the tags on these pages and return the ids that were moved back to staged.
 
+        A value outside the vocabulary raises tags.TagError before anything is written.
+
+        Tags can be edited after approval, so the approval gate has a second half here: a page (or
+        any of its sections) that is approved but would no longer pass tags.check_approval is set back
+        to staged, in the same transaction as the tag change. Without it, clearing the tags of an
+        approved page would leave an untagged, unlicensed page approved, and export reads that status.
         The tags are now a person's choice, so they stop being marked as coming from a preset.
         """
         checked_topics, checked_license, checked_safety = validate_tags(topics, license, safety_tags)
+        new_tags = PageTags(checked_topics, checked_license, checked_safety)
+        ids = list(dict.fromkeys(page_ids))
+        marks = ", ".join("?" * len(ids))  # only "?" marks are joined in
         with self._write() as conn:
+            # The old license decides whether an unknown one was already confirmed, so read it first.
+            old_licenses = {
+                int(r["id"]): r["license"]
+                for r in conn.execute(f"SELECT id, license FROM pages WHERE id IN ({marks})", ids)
+            }
             conn.executemany(
                 "UPDATE pages SET topics = ?, license = ?, safety_tags = ?, tags_from_preset = 0 WHERE id = ?",
-                [(json.dumps(checked_topics), checked_license, json.dumps(checked_safety), i) for i in page_ids],
+                [(json.dumps(checked_topics), checked_license, json.dumps(checked_safety), i) for i in ids],
             )
+            holding_approval = [
+                int(r["id"])
+                for r in conn.execute(
+                    f"SELECT id FROM pages WHERE id IN ({marks}) AND (status = 'approved' OR EXISTS"
+                    " (SELECT 1 FROM sections WHERE sections.page_id = pages.id AND sections.status = 'approved'))"
+                    " ORDER BY id",
+                    ids,
+                )
+            ]
+            moved = [i for i in holding_approval if not keeps_approval(new_tags, old_licenses[i])]
+            conn.executemany("UPDATE pages SET status = 'staged' WHERE id = ? AND status = 'approved'", [(i,) for i in moved])
+            conn.executemany(
+                "UPDATE sections SET status = 'staged' WHERE page_id = ? AND status = 'approved'", [(i,) for i in moved]
+            )
+            return moved
 
     def _preset_columns(self, url: str) -> tuple[str, str | None, str, int]:
         """The tag columns for a new page: its host's preset if there is one, else empty."""

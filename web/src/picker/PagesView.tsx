@@ -12,6 +12,7 @@ import {
   setPageStatus,
   setPageTags,
   type Status,
+  UNAPPROVED_NOTICE,
   UNKNOWN_LICENSE,
 } from './api'
 import { ConfirmUnknownLicense } from './ConfirmUnknownLicense'
@@ -70,6 +71,7 @@ export function PagesView({ jobId }: { jobId: number | null }) {
   const selectAll = useRef<HTMLInputElement>(null)
   const { vocab, error: vocabError } = useVocab()
   const [refusal, setRefusal] = useState<Refusal | null>(null)
+  const [notice, setNotice] = useState<string | null>(null)
   // The tag form for "Tag ticked pages". null while it is closed.
   const [tagDraft, setTagDraft] = useState<PageTags | null>(null)
   // Waiting for a yes before approving pages whose license is unknown. Holds how many there are.
@@ -132,6 +134,7 @@ export function PagesView({ jobId }: { jobId: number | null }) {
   async function apply(next: Status, confirmUnknownLicense = false) {
     setBusy(true)
     setRefusal(null)
+    setNotice(null)
     try {
       await setPageStatus([...selected], next, confirmUnknownLicense)
       setError(null)
@@ -169,7 +172,8 @@ export function PagesView({ jobId }: { jobId: number | null }) {
     setBusy(true)
     setRefusal(null)
     try {
-      await setPageTags([...selected], tags)
+      const moved = await setPageTags([...selected], tags)
+      setNotice(moved.length > 0 ? UNAPPROVED_NOTICE : null)
       setError(null)
       setTagDraft(null) // the ticks stay, so the next click can approve the pages just tagged
       load()
@@ -376,6 +380,15 @@ export function PagesView({ jobId }: { jobId: number | null }) {
           role="alert"
         >
           {error}
+        </p>
+      )}
+
+      {notice && (
+        <p
+          className="flag"
+          role="status"
+        >
+          {notice}
         </p>
       )}
 

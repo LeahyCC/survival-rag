@@ -602,6 +602,110 @@ def test_list_pages_filters_by_topic_license_and_untagged(staging: Staging) -> N
     assert staging.list_pages(topic="radio") == []
 
 
+# --- taking tags away after approval ------------------------------------------------------------------
+
+
+def approved_page(staging: Staging, slug: str, *, topics: list[str], license: str) -> int:
+    page_id = staging.stage(fetched(f"{BASE}/{slug}", article(slug.title(), numbered(slug, 60))))
+    staging.set_page_tags([page_id], topics, license, [])
+    staging.set_page_status([page_id], "approved", confirm_unknown_license=license == "unknown")
+    return page_id
+
+
+def statuses(staging: Staging, page_id: int) -> tuple[str, set[str]]:
+    detail = staging.get_page(page_id)
+    assert detail is not None
+    return detail.status, {s.status for s in detail.sections}
+
+
+def test_clearing_the_tags_of_an_approved_page_sends_it_and_its_sections_back_to_staged(staging: Staging) -> None:
+    # The walk-around this closes: approve an unknown-license page with a confirm, then remove its tags.
+    page_id = approved_page(staging, "a", topics=["water"], license="unknown")
+    assert statuses(staging, page_id) == ("approved", {"approved"})
+
+    assert staging.set_page_tags([page_id], [], None, []) == [page_id]
+
+    assert statuses(staging, page_id) == ("staged", {"staged"})
+    assert staging.counts() == {"staged": 1, "approved": 0, "rejected": 0}
+
+
+@pytest.mark.parametrize(("topics", "license"), [([], "cc-by"), (["water"], None)])
+def test_losing_either_the_topic_or_the_license_unapproves(staging: Staging, topics: list[str], license: str | None) -> None:
+    page_id = approved_page(staging, "a", topics=["water"], license="cc-by")
+    assert staging.set_page_tags([page_id], topics, license, []) == [page_id]
+    assert statuses(staging, page_id) == ("staged", {"staged"})
+
+
+def test_a_page_with_only_one_approved_section_is_unapproved_too(staging: Staging) -> None:
+    page_id = staging.stage(fetched(f"{BASE}/a", (FIXTURES / "ready_gov_drought.html").read_text(encoding="utf-8").replace("ready.gov", "example.com")))
+    staging.set_page_tags([page_id], ["water"], "cc-by", [])
+    section_ids = [s.id for s in staging.get_page(page_id).sections]  # type: ignore[union-attr]
+    staging.set_section_status(section_ids[1:2], "approved")
+    assert staging.get_page(page_id).status == "staged"  # type: ignore[union-attr]  # the page itself was never approved
+
+    assert staging.set_page_tags([page_id], [], None, []) == [page_id]
+    assert {s.status for s in staging.get_page(page_id).sections} == {"staged"}  # type: ignore[union-attr]
+
+
+def test_switching_an_approved_page_to_unknown_moves_it_back_and_it_needs_the_confirm_again(staging: Staging) -> None:
+    page_id = approved_page(staging, "a", topics=["water"], license="public-domain")
+
+    assert staging.set_page_tags([page_id], ["water"], "unknown", []) == [page_id]
+    assert statuses(staging, page_id) == ("staged", {"staged"})
+
+    with pytest.raises(ApprovalRefused):
+        staging.set_page_status([page_id], "approved")
+    staging.set_page_status([page_id], "approved", confirm_unknown_license=True)
+    assert statuses(staging, page_id) == ("approved", {"approved"})
+
+
+def test_saving_an_already_confirmed_unknown_license_again_keeps_the_approval(staging: Staging) -> None:
+    page_id = approved_page(staging, "a", topics=["water"], license="unknown")  # confirmed at approval
+    assert staging.set_page_tags([page_id], ["water", "fire"], "unknown", ["historical"]) == []  # not a new decision
+    assert statuses(staging, page_id) == ("approved", {"approved"})
+
+
+def test_switching_between_known_licenses_keeps_the_approval(staging: Staging) -> None:
+    page_id = approved_page(staging, "a", topics=["water"], license="public-domain")
+    assert staging.set_page_tags([page_id], ["water"], "cc-by", []) == []
+    assert statuses(staging, page_id) == ("approved", {"approved"})
+
+
+def test_removing_one_of_two_topics_keeps_the_approval(staging: Staging) -> None:
+    page_id = approved_page(staging, "a", topics=["water", "fire"], license="cc-by")
+    assert staging.set_page_tags([page_id], ["fire"], "cc-by", []) == []
+    assert statuses(staging, page_id) == ("approved", {"approved"})
+
+
+def test_bulk_tagging_moves_back_only_the_approved_pages_that_fail(staging: Staging) -> None:
+    approved_a = approved_page(staging, "a", topics=["water"], license="public-domain")
+    approved_b = approved_page(staging, "b", topics=["water"], license="unknown")  # was confirmed
+    rejected = staging.stage(fetched(f"{BASE}/r", article("R", numbered("r", 60))))
+    staged = staging.stage(fetched(f"{BASE}/s", article("S", numbered("s", 60))))
+    tag(staging, rejected, staged)
+    staging.set_page_status([rejected], "rejected")
+
+    # Everything is set to "fire, unknown": that is a new decision for a, no change of license for b.
+    moved = staging.set_page_tags([approved_a, approved_b, rejected, staged], ["fire"], "unknown", [])
+
+    assert moved == [approved_a]
+    assert statuses(staging, approved_a) == ("staged", {"staged"})
+    assert statuses(staging, approved_b) == ("approved", {"approved"})
+    assert statuses(staging, rejected) == ("rejected", {"rejected"})  # rejected stays rejected
+    assert statuses(staging, staged) == ("staged", {"staged"})
+
+    # And clearing all of them: only the one still approved is reported.
+    assert staging.set_page_tags([approved_a, approved_b, rejected, staged], [], None, []) == [approved_b]
+    assert statuses(staging, rejected) == ("rejected", {"rejected"})
+
+
+def test_invalid_tags_change_nothing_not_even_an_approval(staging: Staging) -> None:
+    page_id = approved_page(staging, "a", topics=["water"], license="cc-by")
+    with pytest.raises(TagError):
+        staging.set_page_tags([page_id], ["wter"], None, [])
+    assert statuses(staging, page_id) == ("approved", {"approved"})
+
+
 # --- the crawl job ------------------------------------------------------------------------------------
 
 

@@ -173,3 +173,22 @@ def test_the_error_names_the_entry_number(tmp_path: Path) -> None:
     with pytest.raises(PresetError) as refused:
         load_presets(path)
     assert "entry 2" in str(refused.value) and "bad.org" in str(refused.value) and "nope" in str(refused.value)
+
+
+# --- tags taken away after approval -------------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    ("new", "old_license", "stays"),
+    [
+        (PageTags(["water"], "cc-by"), "public-domain", True),  # one known license to another
+        (PageTags(["fire"], "public-domain"), "public-domain", True),  # topics edited, one kept
+        (PageTags([], "cc-by"), "cc-by", False),  # no topic left
+        (PageTags(["water"], None), "cc-by", False),  # license removed
+        (PageTags(["water"], "unknown"), "public-domain", False),  # a new unknown license needs a new confirm
+        (PageTags(["fire"], "unknown"), "unknown", True),  # unknown that was already confirmed
+        (PageTags([], "unknown"), "unknown", False),  # but still not without a topic
+    ],
+)
+def test_keeps_approval(new: PageTags, old_license: str | None, stays: bool) -> None:
+    assert tags.keeps_approval(new, old_license) is stays

@@ -207,6 +207,7 @@ Step 5 is tags. **A page needs at least one topic and a license before it can be
   - *Never eat on RAG advice*: mushrooms and wild plants, where a wrong guess can kill.
   - *Historical, pre-1930 source*: old text, so methods, doses and limits may be out of date.
   - *Community advice*: written by hobbyists, not an official body.
+- **Taking tags away after approving** sends the page and its approved sections back to `staged`, and the page says so ("Moved back to staged: tags no longer allow approval."). That happens when the topics run out, the license is removed, or the license is changed to unknown (which then needs the confirm again). Switching between known licenses, or dropping one of several topics, keeps the approval.
 - **Re-crawling** keeps your tags when a page's text changes. They describe the source, not the text. The status still goes back to `staged`.
 - **Upgrading:** an older `picker.db` upgrades itself on start and keeps its pages and statuses. Its pages start with no tags, so tag them before approving more. Pages that were already approved stay approved.
 - **Site presets:** `picker_presets.toml` at the repo root gives a site's tags a head start. When a page is staged for the first time and its host has a preset, the tags are filled in and the page says so ("filled in from the preset"), so you still check them. A preset never changes tags that are already on a page, and saving the tags yourself clears the mark. The file ships with one entry, `www.ready.gov` (public domain, disaster prep: US government work).

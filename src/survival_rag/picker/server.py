@@ -12,7 +12,8 @@
   GET  /picker/api/pages/{id}/original  the stored page, made safe to show in a sandboxed frame
   POST /picker/api/pages/status       {ids, status, confirm_unknown_license}: a page and all its sections
   POST /picker/api/sections/status    {ids, status, confirm_unknown_license}: only these sections
-  POST /picker/api/pages/tags         {ids, topics, license, safety_tags}: set the tags on one or many pages
+  POST /picker/api/pages/tags         {ids, topics, license, safety_tags}: set the tags on one or many pages;
+                                      replies {counts, unapproved_page_ids} (approved pages set back to staged)
 
 Approving needs tags (see tags.py). A refused approval is a 409 whose body says which pages and why.
 
@@ -279,9 +280,11 @@ def create_app(
         return staging.counts()
 
     @app.post(f"{API}/pages/tags")
-    def set_tags(body: TagsBody) -> dict[str, int]:
-        staging.set_page_tags(body.ids, body.topics, body.license, body.safety_tags)
-        return staging.counts()
+    def set_tags(body: TagsBody) -> dict[str, object]:
+        # Approved pages whose new tags no longer allow approval are set back to staged. Say which, so
+        # the page can tell the person instead of leaving them to find out at export.
+        unapproved = staging.set_page_tags(body.ids, body.topics, body.license, body.safety_tags)
+        return {"counts": staging.counts(), "unapproved_page_ids": unapproved}
 
     @app.get("/")
     def index() -> FileResponse:

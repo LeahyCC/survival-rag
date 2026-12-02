@@ -297,14 +297,24 @@ export async function setSectionStatus(
   })
 }
 
-/** Replace the tags on these pages. */
-export async function setPageTags(ids: number[], tags: PageTags): Promise<void> {
-  await postJson('/pages/tags', {
-    ids,
-    topics: tags.topics,
-    license: tags.license,
-    safety_tags: tags.safetyTags,
-  })
+/** The notice for pages the server set back to staged because their new tags no longer allow approval. */
+export const UNAPPROVED_NOTICE = 'Moved back to staged: tags no longer allow approval.'
+
+/**
+ * Replace the tags on these pages. Returns the ids of approved pages that the server moved back to
+ * staged because the new tags no longer allow approval (empty when none).
+ */
+export async function setPageTags(ids: number[], tags: PageTags): Promise<number[]> {
+  const body = reader(
+    await postJson('/pages/tags', {
+      ids,
+      topics: tags.topics,
+      license: tags.license,
+      safety_tags: tags.safetyTags,
+    }),
+    'tag change',
+  )
+  return body.list('unapproved_page_ids').map(toId)
 }
 
 // --- checking replies -------------------------------------------------------------------------

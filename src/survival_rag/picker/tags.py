@@ -163,6 +163,21 @@ def check_approval(tags_by_page: Mapping[int, PageTags], *, confirm_unknown_lice
         raise ApprovalRefused(sorted(untagged), [] if untagged else sorted(unknown))
 
 
+def keeps_approval(new_tags: PageTags, old_license: str | None) -> bool:
+    """Whether an approved page may stay approved after its tags change to `new_tags`.
+
+    This is the other half of the gate: check_approval stops a page being approved without tags, and
+    this stops tags being taken away afterwards. The same rule decides, without a confirm, with one
+    allowance: a license that was already unknown was confirmed when the page was approved, so saving
+    it again (say, to edit a topic) is not a new decision. Changing a license *to* unknown is.
+    """
+    try:
+        check_approval({0: new_tags}, confirm_unknown_license=old_license == UNKNOWN_LICENSE)
+    except ApprovalRefused:
+        return False
+    return True
+
+
 # --- site presets -----------------------------------------------------------------------------------
 
 

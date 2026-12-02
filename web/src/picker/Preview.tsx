@@ -12,6 +12,7 @@ import {
   setPageStatus,
   setPageTags,
   setSectionStatus,
+  UNAPPROVED_NOTICE,
   UNKNOWN_LICENSE,
 } from './api'
 import { ConfirmUnknownLicense } from './ConfirmUnknownLicense'
@@ -71,6 +72,8 @@ export function Preview({ pageId }: { pageId: number }) {
   // form shows what the server kept. Not reset by a tick, or a half-made choice would be lost.
   const [draft, setDraft] = useState<PageTags | null>(null)
   const [savingTags, setSavingTags] = useState(false)
+  // Set when saving tags sent the page back to staged, so the person is told why the ticks went.
+  const [notice, setNotice] = useState<string | null>(null)
   // An approval waiting for a yes, because the license is unknown. It gets `true` once confirmed.
   const [askFirst, setAskFirst] = useState<((confirmed: boolean) => void) | null>(null)
 
@@ -94,6 +97,7 @@ export function Preview({ pageId }: { pageId: number }) {
   useEffect(() => {
     setPage(null)
     setDraft(null)
+    setNotice(null)
     load()
     return () => {
       newest.current++ // leaving this page: drop any reply still on its way
@@ -121,7 +125,8 @@ export function Preview({ pageId }: { pageId: number }) {
   async function saveTags(id: number, tags: PageTags) {
     setSavingTags(true)
     try {
-      await setPageTags([id], tags)
+      const moved = await setPageTags([id], tags)
+      setNotice(moved.length > 0 ? UNAPPROVED_NOTICE : null)
       setError(null)
       setDraft(null) // the read below fills it with what the server kept
     } catch (e) {
@@ -229,6 +234,14 @@ export function Preview({ pageId }: { pageId: number }) {
           <p className="license-warning">
             License unknown: we may not be allowed to keep this text. Check the site&apos;s terms
             first.
+          </p>
+        )}
+        {notice && (
+          <p
+            className="flag"
+            role="status"
+          >
+            {notice}
           </p>
         )}
         {page.tagsFromPreset && (

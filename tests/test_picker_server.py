@@ -645,6 +645,34 @@ def test_a_word_outside_the_vocabulary_in_a_filter_is_422(client: TestClient, pa
     assert client.get(f"{API}/pages", params=params).status_code == 422
 
 
+def test_the_repro_clearing_tags_after_approval_ends_staged_and_the_reply_says_so(
+    client: TestClient, post: Callable[..., httpx.Response], untagged_pages: list[int]
+) -> None:
+    page_id = untagged_pages[0]
+    post("pages/tags", {"ids": [page_id], "topics": ["water"], "license": "unknown", "safety_tags": []})
+    assert post("pages/status", {"ids": [page_id], "status": "approved", "confirm_unknown_license": True}).status_code == 200
+
+    response = post("pages/tags", {"ids": [page_id], "topics": [], "license": None, "safety_tags": []})
+
+    assert response.status_code == 200
+    assert response.json() == {"counts": {"staged": 3, "approved": 0, "rejected": 0}, "unapproved_page_ids": [page_id]}
+    detail = client.get(f"{API}/pages/{page_id}").json()
+    assert detail["status"] == "staged" and {s["status"] for s in detail["sections"]} == {"staged"}
+
+
+def test_tagging_that_keeps_approvals_reports_no_unapproved_pages(
+    client: TestClient, post: Callable[..., httpx.Response], untagged_pages: list[int]
+) -> None:
+    page_id = untagged_pages[0]
+    post("pages/tags", {"ids": [page_id], "topics": ["water"], "license": "public-domain", "safety_tags": []})
+    post("pages/status", {"ids": [page_id], "status": "approved"})
+
+    response = post("pages/tags", {"ids": untagged_pages, "topics": ["water"], "license": "cc-by", "safety_tags": []})
+
+    assert response.json()["unapproved_page_ids"] == []
+    assert response.json()["counts"] == {"staged": 2, "approved": 1, "rejected": 0}
+
+
 # --- the original page --------------------------------------------------------------------------------
 
 
