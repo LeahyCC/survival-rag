@@ -295,3 +295,17 @@ def test_progress_callback_sees_each_result_in_order():
     events: list[object] = []
     fetcher.crawl("https://www.example.com/", progress=events.append)
     assert [type(e).__name__ for e in events] == ["FetchedPage", "Skipped"]
+
+
+def test_a_failed_address_falls_back_to_the_next_checked_one():
+    # IPv6 first, as a PC with no IPv6 route would see it fail to connect.
+    def connect(request: httpx.Request) -> httpx.Response:
+        if request.url.host == "2606:4700:4700::1111":
+            raise httpx.ConnectError("no route")
+        return html()
+
+    fetcher, site, clock = make({"/": connect}, resolver=lambda host, port: ["2606:4700:4700::1111", "93.184.216.34"])
+    result = fetcher.fetch_one("https://www.example.com/")
+    assert len(result.pages) == 1
+    assert [r.connected_to for r in site.requests if r.path == "/"] == ["2606:4700:4700::1111", "93.184.216.34"]
+    assert not any(s >= 5 for s in clock.sleeps)  # moving to the next address is not a retry

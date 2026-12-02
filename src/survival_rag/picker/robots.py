@@ -39,8 +39,10 @@ class RobotsPolicy:
 def policy_from_response(status: int, text: str, token: str) -> RobotsPolicy:
     """Turn the robots.txt response into a policy. Raises RobotsUnavailable on a 5xx.
 
-    Follows RFC 9309: a missing file means no rules, a refused file (401 or 403) means the site
-    does not want robots in, and a server error means we cannot tell, so we do not guess.
+    A missing file (404 and other 4xx) means no rules, as RFC 9309 says. A server error means we
+    cannot tell, so we do not guess. A refused file (401 or 403) is our own conservative choice:
+    RFC 9309 would allow everything, but a site that refuses robots.txt probably does not want
+    us, so we keep out.
     """
     if status == 200:
         return RobotsPolicy(Protego.parse(text), True, token)

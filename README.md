@@ -145,8 +145,10 @@ To work on the frontend with hot reload, run `uv run rag serve` and `npm --prefi
 Goal: crawl a site, preview the cleaned text, tick what to keep, tag it, then export only the approved pages to a corpus folder. Only step 1, the fetcher, exists so far:
 
 ```powershell
-uv run rag picker-crawl https://www.ready.gov/drought --max-pages 5 --save-dir crawl-out
+uv run rag picker-crawl https://www.ready.gov/drought --max-pages 5 --save-dir $env:TEMP\crawl-out
 ```
+
+`--save-dir` points outside the repo on purpose, so crawled pages never end up in Git. Start from the site's real host (`https://www.ready.gov`, not `https://ready.gov`): a redirect to another host is skipped.
 
 It prints one line per URL (status and size, or why it was skipped) and saves each page's HTML. It stays on one host, obeys robots.txt (including `*` and `$` rules), waits 1 to 2 seconds between requests, and refuses private and local addresses. If the site answers 403, 429 or 503, or serves a challenge page, the whole crawl stops and says so. It never retries or works around a block.
 

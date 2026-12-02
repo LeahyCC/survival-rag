@@ -308,8 +308,8 @@ class Fetcher:
         for attempt in range(len(backoffs) + 1):
             self._wait_turn(target.host)
             try:
-                response = self._client.send(_pinned_request(self._client, target), stream=True)
-            except httpx.TransportError as error:  # connection errors and timeouts
+                response = self._send_to_any_address(target)
+            except httpx.TransportError as error:  # every checked address failed
                 if attempt == len(backoffs):
                     raise _Skip(f"connection failed ({type(error).__name__})") from error
                 self._sleep(backoffs[attempt])
@@ -320,6 +320,20 @@ class Fetcher:
                 continue
             return response
         raise AssertionError("unreachable: the last attempt returns or raises")
+
+    def _send_to_any_address(self, target: CheckedUrl) -> httpx.Response:
+        """Try each checked address in turn. A connection error moves to the next one, so an IPv6
+        address on a PC with no IPv6 route does not hide a working IPv4 one. Only when all of them
+        fail does the caller count a retry. Every address passed the guard, so any is safe to use.
+        """
+        error: httpx.TransportError | None = None
+        for address in target.addresses:
+            try:
+                return self._client.send(_pinned_request(self._client, target, address), stream=True)
+            except httpx.TransportError as failure:
+                error = failure
+        assert error is not None  # the guard never returns an empty address list
+        raise error
 
     def _wait_turn(self, host: str) -> None:
         """Sleep so consecutive requests to one host are at least a random 1 to 2 s apart."""
@@ -379,13 +393,12 @@ def _default_client() -> httpx.Client:
     )
 
 
-def _pinned_request(client: httpx.Client, target: CheckedUrl) -> httpx.Request:
-    """A request that connects to the exact IP the guard checked, not to the name again.
+def _pinned_request(client: httpx.Client, target: CheckedUrl, ip: str) -> httpx.Request:
+    """A request that connects to one of the IPs the guard checked, not to the name again.
 
     The URL carries the IP; the Host header and TLS name (SNI and certificate check) carry the real
     host name, so the site and its certificate see what they expect.
     """
-    ip = target.addresses[0]
     ip_netloc = f"[{ip}]" if ":" in ip else ip
     host = f"[{target.host}]" if ":" in target.host else target.host
     default_port = 443 if target.scheme == "https" else 80
