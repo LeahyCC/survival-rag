@@ -29,6 +29,8 @@ PAUSE_SECONDS = 1.0  # between page requests
 # Three at a time (~1 day) was Colin's call on 2026-12-01, weighed against load on a volunteer-run site.
 DOWNLOAD_WORKERS = 3
 CHUNK_BYTES = 1024 * 1024
+RETRIES = 6  # tries per category before it is logged as FAIL
+RETRY_WAIT_SECONDS = 30  # waits grow: 30 s, 60 s, 90 s ...
 HEADERS = {"User-Agent": config.USER_AGENT}
 
 # The ZIP link on each category page is unquoted: <a href=https://.../library/Canning.ZIP ...>
@@ -72,18 +74,26 @@ def _fetch_category(client: httpx.Client, tag: str, slug: str) -> None:
     if (pdf_dir() / name / ".done").exists():
         _log(f"{tag} have  {name}")
         return
-    time.sleep(PAUSE_SECONDS)
-    try:
-        zip_url = find_zip_url(client.get(f"{BASE}/index.php/{slug}/").text)
-        if zip_url is None:
-            _log(f"{tag} SKIP  {name}: no ZIP on the page")
-            return
-        zip_path = download(client, zip_url, config.LIBRARY_DIR / "zips" / f"{name}.zip")
-        count = extract_pdfs(zip_path, pdf_dir() / name)
-    except (httpx.HTTPError, zipfile.BadZipFile, OSError) as error:
-        # Keep going: one bad category should not stop a 183 GB run. Rerun to retry it.
-        _log(f"{tag} FAIL  {name}: {error}")
-        return
+    for attempt in range(1, RETRIES + 1):
+        time.sleep(PAUSE_SECONDS)
+        try:
+            zip_url = find_zip_url(client.get(f"{BASE}/index.php/{slug}/").text)
+            if zip_url is None:
+                _log(f"{tag} SKIP  {name}: no ZIP on the page")
+                return
+            zip_path = download(client, zip_url, config.LIBRARY_DIR / "zips" / f"{name}.zip")
+            count = extract_pdfs(zip_path, pdf_dir() / name)
+            break
+        except (httpx.HTTPError, zipfile.BadZipFile, OSError) as error:
+            # The site drops about a third of long downloads (timeouts, connection resets).
+            # download() resumes the .part file, so each try continues where the last one stopped.
+            if attempt == RETRIES:
+                # Keep going: one bad category should not stop a 183 GB run. Rerun to retry it.
+                _log(f"{tag} FAIL  {name}: {error}")
+                return
+            wait = RETRY_WAIT_SECONDS * attempt
+            _log(f"{tag} retry {name} in {wait}s ({attempt}/{RETRIES - 1}): {error}")
+            time.sleep(wait)
     (pdf_dir() / name / ".done").write_text(zip_url, encoding="utf-8")
     zip_path.unlink()
     _log(f"{tag} done  {name}: {count} PDFs")
@@ -112,7 +122,7 @@ def download(client: httpx.Client, url: str, target: Path) -> Path:
     headers = {"Range": f"bytes={have}-"} if have else {}
     with client.stream("GET", url, headers=headers) as response:
         if response.status_code == 416:  # nothing left to fetch: the part file is complete
-            part.rename(target)
+            part.replace(target)
             return target
         response.raise_for_status()
         if have and response.status_code != 206:  # server ignored the Range: start over
@@ -126,7 +136,7 @@ def download(client: httpx.Client, url: str, target: Path) -> Path:
                 if time.monotonic() - last_report > 30:
                     _log(f"    {target.stem}: {done / 2**20:,.0f} / {total / 2**20:,.0f} MB")
                     last_report = time.monotonic()
-    part.rename(target)
+    part.replace(target)  # replace, not rename: rename fails on Windows if target exists
     return target
 
 
