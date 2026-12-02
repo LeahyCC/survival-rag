@@ -140,9 +140,9 @@ uv run rag serve
 
 To work on the frontend with hot reload, run `uv run rag serve` and `npm --prefix web run dev` in two terminals, then open http://localhost:5173.
 
-## Corpus Picker (in progress)
+## Corpus Picker
 
-Goal: crawl a site, preview the cleaned text, tick what to keep, tag it, then export only the approved pages to a corpus folder. Steps 1 (the fetcher), 2 (the cleaner), 3 (staging), 4 (the web page) and 5 (tags) exist so far. Export (step 6) does not. The quickest way in is step 4, below; steps 1 to 3 are the command line pieces under it. Step 1:
+Goal: crawl a site, preview the cleaned text, tick what to keep, tag it, then export only the approved pages to a corpus folder. Steps 1 (the fetcher), 2 (the cleaner), 3 (staging), 4 (the web page), 5 (tags) and 6 (export) exist. `rag ingest` does not read the corpus folder yet. The quickest way in is step 4, below; steps 1 to 3 are the command line pieces under it. Step 1:
 
 ```powershell
 uv run rag picker-crawl https://www.ready.gov/drought --max-pages 5 --save-dir $env:TEMP\crawl-out
@@ -188,7 +188,7 @@ Then open http://127.0.0.1:8001. The script builds `web/` the first time (delete
 
 - **Where:** the same `picker.db` as steps 1 to 3 (see above), so the command line and the page see the same pages. Nothing else is written.
 - **One crawl at a time.** A second one answers "already running". A block (403, 429, 503 or a challenge page) ends the crawl and shows in red. Do not retry it.
-- **Ticks:** ticking a page sets all its sections. Ticking one section changes only that section, and the page's own status stays as it was. Export (step 6) will read the section ticks.
+- **Ticks:** ticking a page sets all its sections. Ticking one section changes only that section, and the page's own status stays as it was. Export (step 6) reads the section ticks.
 - **Safe by default:** it listens on 127.0.0.1 only (`--port` to change it; 8000 is `rag serve`). Every request must name `127.0.0.1` or `localhost` as its host, and every change needs a token that is new at each start, so another website cannot drive it. The original page is the stored copy with scripts, frames and off-page links stripped, shown in a sandboxed frame that cannot load anything. Scraped text is never shown as HTML.
 - **Undo:** approvals are rows in `picker.db`, so "Back to staged" undoes them. To undo everything, stop the page and delete `picker.db` (and its `-wal` and `-shm` files).
 - **Working on it:** the picker runs from the build, not the Vite dev server. After a change run `npm --prefix web run build`, then `uv run rag picker`. Its API only accepts its own host and origin (127.0.0.1:8001 or localhost:8001), so it cannot sit behind the dev server's proxy, and those checks are not loosened for dev.
@@ -224,6 +224,47 @@ safety_tags = ["medical-verify"]
 
 The words are checked against the lists above when the picker starts. A mistake stops it with a message that names the entry, for example `picker_presets.toml, entry 2 (host "www.cdc.gov"): topic "wter" is not allowed`.
 
+Step 6 is export: write what you approved to the corpus folder. Nothing else ever writes there.
+
+```powershell
+uv run rag picker-export --dry-run          # show what would change, write nothing
+uv run rag picker-export                    # one file per page (default), plus index.jsonl
+uv run rag picker-export --per section      # one file per approved section
+uv run rag picker-export --no-index         # skip index.jsonl
+```
+
+The page has the same thing under Export: a per page or per section choice, "Preview export" (a dry run) and "Export".
+
+```
+ staging (approved sections)  ->  <corpus>/<host>/<slug>-<id8>.md
+                                  <corpus>/index.jsonl
+                                  <corpus>/.picker-manifest.json
+```
+
+- **Where:** `M:\AI\Bots\survival-rag\corpus`. Set `RAG_PICKER_CORPUS_DIR` to move it, for example if `M:` changes. The folder is made only when there is something to write. **`rag ingest` does not read it yet.**
+- **What goes in:** only approved sections, and only for pages that still pass the tag rule (a topic and a license). A half approved page exports just its approved sections. A page that fails is skipped and listed, never written.
+- **Per page or per section:** per page is one file holding that page's approved sections in order. Per section is one file for each approved section. Switching between them removes the old files and writes the new ones.
+- **File names:** `<host>/<slug>-<id8>.md` for a page, `<host>/<slug>-<id8>--<position>-<heading>.md` for a section. `slug` is the URL path (a to z, 0 to 9 and hyphens, up to 80 characters) and `id8` is the first 8 characters of the sha256 of the address, so two pages never share a name and a re-crawl with new text keeps the same name. Real examples: `www-ready-gov/drought-40c394f7.md` and `www-ready-gov/drought-40c394f7--1-before-a-drought.md`. Every path is checked to be inside the corpus folder before anything is written.
+- **File format:** YAML front matter, then the markdown. Every value is written as JSON, which is valid YAML, so a title with quotes, colons or `---` cannot break it.
+
+  ```
+  ---
+  source_url: "https://www.ready.gov/drought"
+  title: "Drought"
+  date_fetched: "2026-12-02"
+  license: "public-domain"
+  topic: ["disaster-prep"]
+  safety_tags: []
+  content_hash: "257d91..."
+  section_title: null
+  ---
+  ```
+
+  `content_hash` is the sha256 of the body. `section_title` is the heading in per section mode, and `null` in per page mode and for an intro section.
+- **index.jsonl:** one JSON line per exported file, sorted by path, with the same fields plus `path` (relative to the corpus folder). Rewritten only when it changes.
+- **Running it again:** a file is written only if its bytes would change, through a temp file and a rename, so a crash never leaves half a file. A second run writes nothing.
+- **Undo:** the manifest `.picker-manifest.json` lists each file the picker wrote and a hash of it. Un-approve a page, then export again, and its file is removed. A file that is not in the manifest (yours) is never touched. A picker file you edited by hand is neither overwritten nor deleted: it is listed as "kept". To undo everything, delete the corpus folder and `picker.db` (and its `-wal` and `-shm` files).
+
 ## Where things live
 
 | File | Job |
@@ -237,7 +278,7 @@ The words are checked against the lists above when the picker starts. A mistake 
 | `store.py` | save vectors, search in vector, keyword or hybrid mode |
 | `keyword.py` | BM25 keyword search and rank fusion (hand-written, ~60 lines) |
 | `rerank.py` | rate the top 30 with a chat model, keep the best 6 |
-| `picker/` | Corpus Picker: `guard.py` (private-address check), `robots.py`, `fetch.py` (crawl), `clean.py` (HTML to markdown sections), `staging.py` (SQLite staging, duplicate flags, crawl jobs), `tags.py` (the tag lists, the approval rule, site presets), `server.py` (the picker's HTTP API and host, token and header checks), `original.py` (makes a stored page safe to show in the frame) |
+| `picker/` | Corpus Picker: `guard.py` (private-address check), `robots.py`, `fetch.py` (crawl), `clean.py` (HTML to markdown sections), `staging.py` (SQLite staging, duplicate flags, crawl jobs), `tags.py` (the tag lists, the approval rule, site presets), `export.py` (writes the approved sections to the corpus folder: names, manifest, index), `server.py` (the picker's HTTP API and host, token and header checks), `original.py` (makes a stored page safe to show in the frame) |
 | `ingest.py` | PDFs to index |
 | `ask.py` | retrieve, build the prompt, stream the answer |
 | `server.py` | HTTP API for the web app, serves the PDFs and the built app |
@@ -245,7 +286,7 @@ The words are checked against the lists above when the picker starts. A mistake 
 | `evals.py`, `scoring.py` | run the test set, score search and answers |
 | `web/src/` | React app: `App.tsx` page, `api.ts` stream reader, `Sources.tsx` source cards |
 | `picker_presets.toml` | Corpus Picker: tag defaults per site (host, topics, license, safety tags) |
-| `web/src/picker/` | Corpus Picker page (`picker.html`): `PickerApp.tsx` views, `CrawlView.tsx`, `PagesView.tsx`, `Preview.tsx`, `TagsEditor.tsx` (the tag form), `ConfirmUnknownLicense.tsx`, `api.ts` (checked replies) |
+| `web/src/picker/` | Corpus Picker page (`picker.html`): `PickerApp.tsx` views, `CrawlView.tsx`, `PagesView.tsx`, `Preview.tsx`, `ExportView.tsx`, `TagsEditor.tsx` (the tag form), `ConfirmUnknownLicense.tsx`, `api.ts` (checked replies) |
 | `scripts/start-picker.ps1` | build the web app if needed, then run `rag picker` |
 
 ## Add a document

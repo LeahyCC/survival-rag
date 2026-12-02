@@ -200,6 +200,20 @@ class PageDetail(PageSummary):
 
 
 @dataclass(frozen=True)
+class ExportablePage:
+    """What export needs from one page: its source, its tags as stored, and its approved sections."""
+
+    id: int
+    url: str
+    title: str
+    fetched_at: str
+    topics: list[str]
+    license: str | None
+    safety_tags: list[str]
+    sections: list[StagedSection]  # approved only, in page order
+
+
+@dataclass(frozen=True)
 class JobEvent:
     id: int
     job_id: int
@@ -570,6 +584,34 @@ class Staging:
         fields = _summary_fields(row)
         fields["headers"] = json.loads(str(fields["headers"]))
         return PageDetail(**fields, sections=[StagedSection(**dict(s)) for s in sections])
+
+    def approved_for_export(self) -> list[ExportablePage]:
+        """Every page that holds at least one approved section, with only those sections.
+
+        Section status is what counts, not the page's: a half approved page has approved sections and
+        a page status of staged. Only reads. Whether the tags allow export is export.py's call.
+        """
+        with self._connect() as conn:
+            rows = conn.execute(
+                "SELECT s.id, s.page_id, s.position, s.heading, s.level, s.markdown, s.content_hash, s.status, s.duplicate_of"
+                " FROM sections s WHERE s.status = 'approved' ORDER BY s.page_id, s.position"
+            ).fetchall()
+            by_page: dict[int, list[StagedSection]] = {}
+            for row in rows:
+                by_page.setdefault(int(row["page_id"]), []).append(StagedSection(**dict(row)))
+            pages = conn.execute(
+                "SELECT id, url, title, fetched_at, topics, license, safety_tags FROM pages"
+                f" WHERE id IN ({', '.join('?' * len(by_page))}) ORDER BY id",  # only "?" marks are joined in
+                list(by_page),
+            ).fetchall()
+        return [
+            ExportablePage(
+                id=int(page["id"]), url=page["url"], title=page["title"], fetched_at=page["fetched_at"],
+                topics=json.loads(page["topics"]), license=page["license"],
+                safety_tags=json.loads(page["safety_tags"]), sections=by_page[int(page["id"])],
+            )  # fmt: skip
+            for page in pages
+        ]
 
     def raw_html(self, page_id: int) -> str | None:
         """The stored page exactly as fetched. Kept apart from get_page so listing never loads it."""

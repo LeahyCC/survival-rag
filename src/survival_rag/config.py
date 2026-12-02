@@ -110,6 +110,13 @@ PICKER_MAX_DEPTH = 2
 # if M: changes. Deleting picker.db undoes staging completely; nothing else reads it yet.
 PICKER_STAGING_DIR = Path(os.environ.get("RAG_PICKER_STAGING_DIR", r"M:\AI\Bots\survival-rag\staging"))
 
+# The corpus folder: the approved pages the picker exports, as markdown files with front matter. It
+# sits on the bulk drive, outside Git, like the staging folder, so exported text never ends up in a
+# commit. Drive letters have moved before, so override with RAG_PICKER_CORPUS_DIR if M: changes. Only
+# picker/export.py uses this: crawling and staging never touch the corpus. `rag ingest` does not read it
+# yet. Deleting this folder and picker.db undoes everything.
+PICKER_CORPUS_DIR = Path(os.environ.get("RAG_PICKER_CORPUS_DIR", r"M:\AI\Bots\survival-rag\corpus"))
+
 # Per-site tag defaults for the picker (host, topics, license, safety tags), a TOML file at the repo root
 # like sources.toml. Read by picker/tags.py when a page is staged for the first time.
 PICKER_PRESETS_FILE = ROOT / "picker_presets.toml"

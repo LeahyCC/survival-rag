@@ -799,3 +799,86 @@ def test_staging_helpers_the_server_relies_on(staging: Staging) -> None:
     assert staging.raw_html(999) is None
     assert [j.id for j in staging.recent_jobs()] == [job_id]
     assert server.LOCAL_HOST == "127.0.0.1"
+
+
+# --- export -------------------------------------------------------------------------------------------
+
+
+@pytest.fixture
+def corpus_dir(tmp_path: Path) -> Path:
+    return tmp_path / "corpus"  # not created: a dry run and an empty export must leave it that way
+
+
+@pytest.fixture
+def export_client(staging: Staging, site: Site, tmp_path: Path, corpus_dir: Path) -> TestClient:
+    return TestClient(
+        create_app(staging, start_job=site.start, port=PORT, web_dist=tmp_path / "dist", corpus_dir=corpus_dir),
+        base_url=f"http://{HOST}",
+    )
+
+
+def approve_a_page(staging: Staging) -> int:
+    page_id = staging.stage(fetched(f"{BASE}/water", SECTIONED))
+    staging.set_page_tags([page_id], ["water"], "public-domain", [])
+    staging.set_page_status([page_id], "approved")
+    return page_id
+
+
+def test_export_needs_the_token_and_the_right_origin(export_client: TestClient, staging: Staging, corpus_dir: Path) -> None:
+    approve_a_page(staging)
+    body = {"per": "page", "write_index": True, "dry_run": False}
+    assert export_client.post(f"{API}/export", json=body).status_code == 403
+    bad_origin = {TOKEN_HEADER: token_of(export_client), "Origin": "https://evil.example"}
+    assert export_client.post(f"{API}/export", json=body, headers=bad_origin).status_code == 403
+    assert export_client.post(f"{API}/export", json=body, headers={"Host": "evil.example"}).status_code == 400
+    assert not corpus_dir.exists()
+
+
+def test_export_writes_the_approved_pages_and_returns_the_report(
+    export_client: TestClient, staging: Staging, corpus_dir: Path
+) -> None:
+    approve_a_page(staging)
+    token = {TOKEN_HEADER: token_of(export_client)}
+
+    response = export_client.post(f"{API}/export", json={"per": "section"}, headers=token)
+
+    assert response.status_code == 200
+    report = response.json()
+    assert report["corpus_dir"] == str(corpus_dir) and report["per"] == "section" and report["dry_run"] is False
+    assert [item["path"].split("/")[-1].split("--")[-1] for item in report["written"]] == [
+        "0-intro.md", "1-boiling.md", "2-storing.md", "index.jsonl",
+    ]  # fmt: skip
+    assert all(item["reason"] for item in report["written"])
+    assert len(list(corpus_dir.rglob("*.md"))) == 3
+    again = export_client.post(f"{API}/export", json={"per": "section"}, headers=token).json()
+    assert again["written"] == [] and len(again["unchanged"]) == 4
+
+
+def test_a_dry_run_over_http_writes_nothing_and_says_what_it_would_do(
+    export_client: TestClient, staging: Staging, corpus_dir: Path
+) -> None:
+    approve_a_page(staging)
+    response = export_client.post(
+        f"{API}/export", json={"dry_run": True}, headers={TOKEN_HEADER: token_of(export_client)}
+    )
+    assert response.status_code == 200
+    assert response.json()["dry_run"] is True and len(response.json()["written"]) == 2
+    assert not corpus_dir.exists()
+
+
+def test_export_says_where_it_writes_and_refuses_a_made_up_mode(export_client: TestClient, corpus_dir: Path) -> None:
+    assert export_client.get(f"{API}/export").json() == {"corpus_dir": str(corpus_dir)}
+    token = {TOKEN_HEADER: token_of(export_client)}
+    assert export_client.post(f"{API}/export", json={"per": "chapter"}, headers=token).status_code == 422
+    assert export_client.post(f"{API}/export", json={"dry_run": "maybe"}, headers=token).status_code == 422
+
+
+def test_a_manifest_that_cannot_be_read_is_a_500_that_says_nothing_was_written(
+    export_client: TestClient, staging: Staging, corpus_dir: Path
+) -> None:
+    approve_a_page(staging)
+    corpus_dir.mkdir()
+    (corpus_dir / ".picker-manifest.json").write_text("{broken")
+    response = export_client.post(f"{API}/export", json={}, headers={TOKEN_HEADER: token_of(export_client)})
+    assert response.status_code == 500 and "before writing anything" in response.json()["detail"]
+    assert [p.name for p in corpus_dir.iterdir()] == [".picker-manifest.json"]
