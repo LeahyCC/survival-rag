@@ -1,4 +1,4 @@
-"""Command line: rag fetch | ingest | search | ask."""
+"""Command line: rag fetch | ingest | search | ask | picker-crawl | picker-clean."""
 
 import argparse
 import io
@@ -47,6 +47,10 @@ def main() -> None:
     crawl.add_argument("--max-depth", type=int, default=config.PICKER_MAX_DEPTH)
     crawl.add_argument("--save-dir", type=Path, help="write each page's HTML into this folder")
 
+    clean = commands.add_parser("picker-clean", help="clean one saved HTML page to markdown and show its sections (Corpus Picker, step 2)")
+    clean.add_argument("file", type=Path)
+    clean.add_argument("--url", default="", help="the page's address, used to make relative links absolute")
+
     args = parser.parse_args()
     if args.command == "fetch":
         from survival_rag.sources import fetch_all
@@ -78,6 +82,8 @@ def main() -> None:
         uvicorn.run(create_app(), host="127.0.0.1", port=args.port)
     elif args.command == "picker-crawl":
         _picker_crawl(args.url, args.max_pages, args.max_depth, args.save_dir)
+    elif args.command == "picker-clean":
+        _picker_clean(args.file, args.url)
 
 
 def _search(question: str, k: int) -> None:
@@ -132,3 +138,16 @@ def _picker_crawl(url: str, max_pages: int, max_depth: int, save_dir: Path | Non
     print(f"{len(result.pages)} pages, {len(result.skipped)} skipped, {len(result.blocked)} blocked")
     if result.blocked:
         raise SystemExit(1)
+
+
+def _picker_clean(file: Path, url: str) -> None:
+    from survival_rag.picker.clean import clean_page
+
+    # errors="replace": a saved page with a stray bad byte should still show, not crash the check.
+    page = clean_page(file.read_text(encoding="utf-8", errors="replace"), url)
+    print(f"Title: {page.title}")
+    for section in page.sections:
+        name = section.heading or "(intro)"
+        print(f"  {section.position:>2}  h{section.level} {name}  {len(section.markdown.splitlines())} lines")
+    print()
+    print(page.markdown)
