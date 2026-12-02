@@ -1,0 +1,20 @@
+# Tag defaults for the Corpus Picker, one [[preset]] per site.
+# When a page from one of these hosts is staged for the first time, its tags start out as below.
+# A preset only fills in a new page. It never changes tags you have already set, and the page shows
+# that they came from a preset so you still check them.
+#
+# host         exact host name, as in the page address (no https://, no path). "ready.gov" does not match
+#              "www.ready.gov", so add both if a site uses both.
+# topics       one or more of: water, first-aid, food, shelter, fire, navigation, weather, radio, power,
+#              tools, sanitation, security, disaster-prep, other
+# license      one of: public-domain, cc-by, cc-by-sa, non-commercial, unknown
+# safety_tags  zero or more of: medical-verify, never-eat, historical, community-advice
+# note         optional, for you. Not used.
+# The words are checked against the picker's lists (src/survival_rag/picker/tags.py) when it starts.
+
+[[preset]]
+host = "www.ready.gov"
+topics = ["disaster-prep"]
+license = "public-domain"
+safety_tags = []
+note = "US government work, so no copyright."

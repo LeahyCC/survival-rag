@@ -15,16 +15,18 @@ import json
 import re
 import sqlite3
 import unicodedata
-from collections.abc import Callable, Iterator, Sequence
+from collections.abc import Callable, Iterator, Mapping, Sequence
 from contextlib import contextmanager
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Literal
+from urllib.parse import urlsplit
 
 from survival_rag import config
 from survival_rag.picker.clean import clean_page
 from survival_rag.picker.fetch import Blocked, CrawlEvent, FetchedPage, Fetcher, PageCache, Skipped
+from survival_rag.picker.tags import PageTags, Preset, check_approval, load_presets, validate_tags
 
 Status = Literal["staged", "approved", "rejected"]
 JobStatus = Literal["running", "done", "blocked", "failed"]
@@ -37,8 +39,8 @@ DB_NAME = "picker.db"
 ALREADY_STAGED = "already staged, not requested"
 
 # Each entry takes the database from version N to N + 1, and PRAGMA user_version records N + 1. Never
-# edit an entry that has shipped: add a new one at the end (feature 5 adds its tag columns this way),
-# so a database made by an older version upgrades in place and keeps its data.
+# edit an entry that has shipped: add a new one at the end (entry 2 adds the tag columns this way), so a
+# database made by an older version upgrades in place and keeps its data.
 MIGRATIONS: list[str] = [
     """
     CREATE TABLE jobs (
@@ -98,6 +100,20 @@ MIGRATIONS: list[str] = [
     CREATE INDEX sections_by_page ON sections (page_id, position);
     CREATE INDEX sections_by_hash ON sections (content_hash);
     """,
+    # 2: tags. They sit on the page and its sections use them. The lists are JSON text, kept as a JSON
+    # array by the CHECKs. The words themselves are not listed here: the vocabulary is in tags.py and
+    # grows over time, while a shipped migration cannot change, so staging validates every write against
+    # tags.py instead. license is NULL until chosen. tags_from_preset is 1 while the tags are a site
+    # preset's guess that nobody has saved yet.
+    """
+    ALTER TABLE pages ADD COLUMN topics TEXT NOT NULL DEFAULT '[]'
+        CHECK (json_valid(topics) AND json_type(topics) = 'array');
+    ALTER TABLE pages ADD COLUMN license TEXT;
+    ALTER TABLE pages ADD COLUMN safety_tags TEXT NOT NULL DEFAULT '[]'
+        CHECK (json_valid(safety_tags) AND json_type(safety_tags) = 'array');
+    ALTER TABLE pages ADD COLUMN tags_from_preset INTEGER NOT NULL DEFAULT 0 CHECK (tags_from_preset IN (0, 1));
+    CREATE INDEX pages_by_license ON pages (license);
+    """,
 ]
 
 # How long one connection waits for another's write lock before giving up. A crawl thread and the
@@ -153,6 +169,10 @@ class PageSummary:
     duplicate_of: int | None
     near_duplicate_of: int | None
     near_duplicate_score: float | None
+    topics: list[str]
+    license: str | None
+    safety_tags: list[str]
+    tags_from_preset: bool
 
 
 @dataclass(frozen=True)
@@ -202,7 +222,19 @@ class Job:
     events: list[JobEvent] = field(default_factory=list)
 
 
-_SUMMARY_COLUMNS = "id, url, title, status, fetched_at, job_id, duplicate_of, near_duplicate_of, near_duplicate_score"
+_SUMMARY_COLUMNS = (
+    "id, url, title, status, fetched_at, job_id, duplicate_of, near_duplicate_of, near_duplicate_score,"
+    " topics, license, safety_tags, tags_from_preset"
+)
+
+
+def _summary_fields(row: sqlite3.Row) -> dict[str, object]:
+    """A row of _SUMMARY_COLUMNS as PageSummary fields: the JSON lists decoded, the 0/1 flag a bool."""
+    fields = dict(row)
+    fields["topics"] = json.loads(fields["topics"])
+    fields["safety_tags"] = json.loads(fields["safety_tags"])
+    fields["tags_from_preset"] = bool(fields["tags_from_preset"])
+    return fields
 
 
 class Staging:
@@ -218,9 +250,18 @@ class Staging:
     stages the page.
     """
 
-    def __init__(self, path: Path, *, now: Callable[[], datetime] = lambda: datetime.now(UTC)) -> None:
+    def __init__(
+        self,
+        path: Path,
+        *,
+        now: Callable[[], datetime] = lambda: datetime.now(UTC),
+        presets: Mapping[str, Preset] | None = None,
+    ) -> None:
         self.path = path
         self._now = now
+        # Read once, here, so a mistake in the presets file stops the picker at start with a message
+        # that names the entry, not in the middle of a crawl.
+        self._presets = load_presets() if presets is None else presets
         path.parent.mkdir(parents=True, exist_ok=True)
         self._migrate()
 
@@ -300,7 +341,11 @@ class Staging:
 
         A page seen again with the same cleaned text changes nothing, so an approval survives a new
         crawl. If the text changed, the row and its sections are replaced and the status goes back to
-        staged: what was approved is no longer what is stored.
+        staged: what was approved is no longer what is stored. Its tags stay: they describe the source,
+        not the text, so changed text is still from the same site under the same license.
+
+        A page from a host with a preset starts with the preset's tags. Only a new page does: the
+        update below never touches the tag columns, so a preset cannot overwrite what a person chose.
         """
         # Cleaning is slow and pure, so it runs before the write lock is taken: a crawl thread must not
         # hold up the UI's approve and reject clicks while it parses HTML. The cheap look at the stored
@@ -325,8 +370,9 @@ class Staging:
             if existing is None:
                 cursor = conn.execute(
                     "INSERT INTO pages (final_url, title, fetched_at, http_status, content_type, headers, raw_html,"
-                    " markdown, content_hash, job_id, url) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
-                    (*stored, job_id, page.url),
+                    " markdown, content_hash, job_id, url, topics, license, safety_tags, tags_from_preset)"
+                    " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                    (*stored, job_id, page.url, *self._preset_columns(page.url)),
                 )
                 page_id = int(cursor.lastrowid or 0)
             else:
@@ -366,20 +412,67 @@ class Staging:
 
     # --- approving --------------------------------------------------------------------------------
 
-    def set_page_status(self, page_ids: Sequence[int], status: Status) -> None:
-        """Set the pages and every section they hold. A bad status is refused by the CHECK constraint."""
+    def set_page_status(
+        self, page_ids: Sequence[int], status: Status, *, confirm_unknown_license: bool = False
+    ) -> None:
+        """Set the pages and every section they hold. A bad status is refused by the CHECK constraint.
+
+        Approving also needs tags (see tags.check_approval). The check and the write are one
+        transaction, so a refusal changes nothing and a bulk approve is all or nothing. Rejecting and
+        going back to staged never need tags.
+        """
         with self._write() as conn:
+            if status == "approved":
+                _require_approvable(conn, page_ids, confirm_unknown_license)
             conn.executemany("UPDATE pages SET status = ? WHERE id = ?", [(status, i) for i in page_ids])
             conn.executemany("UPDATE sections SET status = ? WHERE page_id = ?", [(status, i) for i in page_ids])
 
-    def set_section_status(self, section_ids: Sequence[int], status: Status) -> None:
+    def set_section_status(
+        self, section_ids: Sequence[int], status: Status, *, confirm_unknown_license: bool = False
+    ) -> None:
         """Set only these sections, leaving the page's own status alone.
 
         Section status is what export will read later: a page can be half approved, and only its
-        approved sections are written to the corpus.
+        approved sections are written to the corpus. Because of that, approving a section needs its
+        page's tags exactly as approving the page does.
         """
         with self._write() as conn:
+            if status == "approved":
+                marks = ", ".join("?" * len(section_ids))
+                page_ids = [
+                    int(r[0])
+                    for r in conn.execute(
+                        f"SELECT DISTINCT page_id FROM sections WHERE id IN ({marks})",  # only "?" marks are joined in
+                        list(section_ids),
+                    )
+                ]
+                _require_approvable(conn, page_ids, confirm_unknown_license)
             conn.executemany("UPDATE sections SET status = ? WHERE id = ?", [(status, i) for i in section_ids])
+
+    # --- tags -------------------------------------------------------------------------------------
+
+    def set_page_tags(
+        self, page_ids: Sequence[int], topics: Sequence[str], license: str | None, safety_tags: Sequence[str]
+    ) -> None:
+        """Replace the tags on these pages. A value outside the vocabulary raises tags.TagError before
+        anything is written.
+
+        The tags are now a person's choice, so they stop being marked as coming from a preset.
+        """
+        checked_topics, checked_license, checked_safety = validate_tags(topics, license, safety_tags)
+        with self._write() as conn:
+            conn.executemany(
+                "UPDATE pages SET topics = ?, license = ?, safety_tags = ?, tags_from_preset = 0 WHERE id = ?",
+                [(json.dumps(checked_topics), checked_license, json.dumps(checked_safety), i) for i in page_ids],
+            )
+
+    def _preset_columns(self, url: str) -> tuple[str, str | None, str, int]:
+        """The tag columns for a new page: its host's preset if there is one, else empty."""
+        host = (urlsplit(url).hostname or "").lower()
+        preset = self._presets.get(host)
+        if preset is None:
+            return "[]", None, "[]", 0
+        return json.dumps(preset.topics), preset.license, json.dumps(preset.safety_tags), 1
 
     # --- queries for the UI -----------------------------------------------------------------------
 
@@ -390,10 +483,16 @@ class Staging:
         search: str | None = None,
         job_id: int | None = None,
         duplicates_only: bool = False,
+        topic: str | None = None,
+        license: str | None = None,
+        untagged: bool = False,
         limit: int | None = 100,
         offset: int = 0,
     ) -> list[PageSummary]:
-        """Pages in staging order. `limit=None` means all. `search` matches title, URL or text."""
+        """Pages in staging order. `limit=None` means all. `search` matches title, URL or text.
+
+        `untagged` keeps the pages the approval rule would refuse: no topic, or no license yet.
+        """
         where: list[str] = []
         params: list[str | int] = []
         if status is not None:
@@ -404,6 +503,14 @@ class Staging:
             params.append(job_id)
         if duplicates_only:
             where.append("(duplicate_of IS NOT NULL OR near_duplicate_of IS NOT NULL)")
+        if topic is not None:
+            where.append("EXISTS (SELECT 1 FROM json_each(pages.topics) WHERE value = ?)")
+            params.append(topic)
+        if license is not None:
+            where.append("license = ?")
+            params.append(license)
+        if untagged:
+            where.append("(json_array_length(topics) = 0 OR license IS NULL)")
         if search:
             # The user's text is a literal, not a pattern: escape LIKE's own wildcards so "50%" or
             # "a_b" match only themselves. Quotes need nothing, because the text is a parameter.
@@ -416,7 +523,7 @@ class Staging:
         sql += " ORDER BY id LIMIT ? OFFSET ?"
         params += [-1 if limit is None else limit, offset]  # SQLite reads LIMIT -1 as no limit
         with self._connect() as conn:
-            return [PageSummary(**dict(row)) for row in conn.execute(sql, params)]
+            return [PageSummary(**_summary_fields(row)) for row in conn.execute(sql, params)]
 
     def get_page(self, page_id: int) -> PageDetail | None:
         with self._connect() as conn:
@@ -432,8 +539,8 @@ class Staging:
                 " FROM sections WHERE page_id = ? ORDER BY position",
                 (page_id,),
             ).fetchall()
-        fields = dict(row)
-        fields["headers"] = json.loads(fields["headers"])
+        fields = _summary_fields(row)
+        fields["headers"] = json.loads(str(fields["headers"]))
         return PageDetail(**fields, sections=[StagedSection(**dict(s)) for s in sections])
 
     def raw_html(self, page_id: int) -> str | None:
@@ -502,6 +609,28 @@ class Staging:
                 (message, self._now().isoformat()),
             )
             return cursor.rowcount
+
+
+# --- the approval rule, applied ---------------------------------------------------------------------------
+
+
+def _require_approvable(conn: sqlite3.Connection, page_ids: Sequence[int], confirm_unknown_license: bool) -> None:
+    """Raise tags.ApprovalRefused unless every page has the tags the rule asks for. Writes nothing.
+
+    Runs inside the caller's write transaction, so no tag can change between this check and the update.
+    """
+    marks = ", ".join("?" * len(page_ids))
+    rows = conn.execute(
+        f"SELECT id, topics, license, safety_tags, tags_from_preset FROM pages WHERE id IN ({marks})",  # only "?" marks are joined in
+        list(page_ids),
+    )
+    tags = {
+        int(row["id"]): PageTags(
+            json.loads(row["topics"]), row["license"], json.loads(row["safety_tags"]), bool(row["tags_from_preset"])
+        )
+        for row in rows
+    }
+    check_approval(tags, confirm_unknown_license=confirm_unknown_license)
 
 
 # --- duplicate flags ----------------------------------------------------------------------------------

@@ -4,13 +4,20 @@ import Markdown, { type Components } from 'react-markdown'
 
 import {
   getPage,
+  isTagged,
   originalUrl,
   type PageDetail,
+  type PageTags,
   type Section,
   setPageStatus,
+  setPageTags,
   setSectionStatus,
+  UNKNOWN_LICENSE,
 } from './api'
+import { ConfirmUnknownLicense } from './ConfirmUnknownLicense'
 import { pagesHash } from './route'
+import { TagsEditor } from './TagsEditor'
+import { useVocab } from './useVocab'
 
 // The cleaned text came from a web page, so it is untrusted. react-markdown turns it into React
 // elements (never raw HTML) and drops unsafe link types. On top of that: links open in a new tab
@@ -40,10 +47,32 @@ function errorText(error: unknown): string {
   return error instanceof Error ? error.message : String(error)
 }
 
+// Said next to the disabled approve boxes, so a person knows what to do and not only that they cannot.
+const NEEDS_TAGS = 'To approve, choose at least one topic and a license, then save the tags.'
+
+function hostOf(address: string): string {
+  try {
+    return new URL(address).hostname
+  } catch {
+    return address
+  }
+}
+
+function tagsOf(page: PageDetail): PageTags {
+  return { topics: page.topics, license: page.license, safetyTags: page.safetyTags }
+}
+
 export function Preview({ pageId }: { pageId: number }) {
   const [page, setPage] = useState<PageDetail | null>(null)
   const [error, setError] = useState<string | null>(null)
   const pageBox = useRef<HTMLInputElement>(null)
+  const { vocab, error: vocabError } = useVocab()
+  // What is being edited in the tag form. null until the page loads, and again after a save so the
+  // form shows what the server kept. Not reset by a tick, or a half-made choice would be lost.
+  const [draft, setDraft] = useState<PageTags | null>(null)
+  const [savingTags, setSavingTags] = useState(false)
+  // An approval waiting for a yes, because the license is unknown. It gets `true` once confirmed.
+  const [askFirst, setAskFirst] = useState<((confirmed: boolean) => void) | null>(null)
 
   // Every read gets a number, and only the newest may update the screen: a slow reply from an
   // earlier click must not undo a later one.
@@ -54,6 +83,7 @@ export function Preview({ pageId }: { pageId: number }) {
       .then((detail) => {
         if (mine !== newest.current) return
         setPage(detail)
+        setDraft((editing) => editing ?? tagsOf(detail))
         setError(null)
       })
       .catch((e: unknown) => {
@@ -63,6 +93,7 @@ export function Preview({ pageId }: { pageId: number }) {
 
   useEffect(() => {
     setPage(null)
+    setDraft(null)
     load()
     return () => {
       newest.current++ // leaving this page: drop any reply still on its way
@@ -87,6 +118,20 @@ export function Preview({ pageId }: { pageId: number }) {
     load()
   }
 
+  async function saveTags(id: number, tags: PageTags) {
+    setSavingTags(true)
+    try {
+      await setPageTags([id], tags)
+      setError(null)
+      setDraft(null) // the read below fills it with what the server kept
+    } catch (e) {
+      setError(errorText(e))
+    } finally {
+      setSavingTags(false)
+    }
+    load()
+  }
+
   if (error && !page) {
     return (
       <p
@@ -100,6 +145,15 @@ export function Preview({ pageId }: { pageId: number }) {
   if (!page) return <p className="hint">Loading the page...</p>
 
   const approvedCount = page.sections.filter((section) => section.status === 'approved').length
+  const tagged = isTagged(page) // the saved tags, which are what the server checks
+  const unknownLicense = page.license === UNKNOWN_LICENSE
+  const dirty = draft !== null && JSON.stringify(draft) !== JSON.stringify(tagsOf(page))
+
+  // Approving goes through here: an unknown license asks first, anything else just runs.
+  function approving(run: (confirmed: boolean) => void) {
+    if (unknownLicense) setAskFirst(() => run)
+    else run(false)
+  }
 
   return (
     <section aria-labelledby="preview-title">
@@ -124,16 +178,21 @@ export function Preview({ pageId }: { pageId: number }) {
             ref={pageBox}
             type="checkbox"
             checked={ticks === 'all'}
+            disabled={!tagged && ticks !== 'all'} // unticking stays possible: older approvals may have no tags
+            aria-describedby={tagged ? undefined : 'needs-tags'}
             onChange={(e) => {
               const next = e.target.checked ? 'approved' : 'staged'
-              void change(
-                (before) => ({
-                  ...before,
-                  status: next,
-                  sections: before.sections.map((section) => ({ ...section, status: next })),
-                }),
-                () => setPageStatus([page.id], next),
-              )
+              const run = (confirmed: boolean) =>
+                void change(
+                  (before) => ({
+                    ...before,
+                    status: next,
+                    sections: before.sections.map((section) => ({ ...section, status: next })),
+                  }),
+                  () => setPageStatus([page.id], next, confirmed),
+                )
+              if (next === 'approved') approving(run)
+              else run(false)
             }}
           />{' '}
           Approve the whole page
@@ -142,6 +201,14 @@ export function Preview({ pageId }: { pageId: number }) {
         <span className="hint">
           {approvedCount} of {page.sections.length} sections approved
         </span>
+        {!tagged && (
+          <span
+            id="needs-tags"
+            className="hint"
+          >
+            {NEEDS_TAGS}
+          </span>
+        )}
       </div>
       {page.duplicateOf !== null && (
         <p className="flag">This page has the same text as page #{page.duplicateOf}.</p>
@@ -152,6 +219,52 @@ export function Preview({ pageId }: { pageId: number }) {
           {page.nearDuplicateScore !== null && ` (${page.nearDuplicateScore.toFixed(2)} overlap)`}.
         </p>
       )}
+
+      <section
+        className="tags-panel"
+        aria-labelledby="tags-title"
+      >
+        <h3 id="tags-title">Tags</h3>
+        {unknownLicense && (
+          <p className="license-warning">
+            License unknown: we may not be allowed to keep this text. Check the site&apos;s terms
+            first.
+          </p>
+        )}
+        {page.tagsFromPreset && (
+          <p className="flag">
+            These tags were filled in from the preset for {hostOf(page.url)}. Check them, then save.
+          </p>
+        )}
+        {vocabError && (
+          <p
+            className="error"
+            role="alert"
+          >
+            {vocabError}
+          </p>
+        )}
+        {vocab && draft && (
+          <>
+            <TagsEditor
+              vocab={vocab}
+              value={draft}
+              onChange={setDraft}
+            />
+            <div className="tag-actions">
+              <button
+                type="button"
+                className="primary"
+                disabled={savingTags}
+                onClick={() => void saveTags(page.id, draft)}
+              >
+                Save tags
+              </button>
+              {dirty && <span className="hint">Not saved yet.</span>}
+            </div>
+          </>
+        )}
+      </section>
 
       <div className="preview-grid">
         <div className="cleaned">
@@ -167,17 +280,22 @@ export function Preview({ pageId }: { pageId: number }) {
                   <input
                     type="checkbox"
                     checked={section.status === 'approved'}
+                    disabled={!tagged && section.status !== 'approved'}
+                    aria-describedby={tagged ? undefined : 'needs-tags'}
                     onChange={(e) => {
                       const next = e.target.checked ? 'approved' : 'staged'
-                      void change(
-                        (before) => ({
-                          ...before,
-                          sections: before.sections.map((other) =>
-                            other.id === section.id ? { ...other, status: next } : other,
-                          ),
-                        }),
-                        () => setSectionStatus([section.id], next),
-                      )
+                      const run = (confirmed: boolean) =>
+                        void change(
+                          (before) => ({
+                            ...before,
+                            sections: before.sections.map((other) =>
+                              other.id === section.id ? { ...other, status: next } : other,
+                            ),
+                          }),
+                          () => setSectionStatus([section.id], next, confirmed),
+                        )
+                      if (next === 'approved') approving(run)
+                      else run(false)
                     }}
                   />{' '}
                   Approve {section.heading ?? 'the intro'}
@@ -214,6 +332,17 @@ export function Preview({ pageId }: { pageId: number }) {
           />
         </div>
       </div>
+
+      {askFirst && (
+        <ConfirmUnknownLicense
+          count={1}
+          onCancel={() => setAskFirst(null)}
+          onConfirm={() => {
+            askFirst(true)
+            setAskFirst(null)
+          }}
+        />
+      )}
     </section>
   )
 }

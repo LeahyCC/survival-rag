@@ -6,11 +6,15 @@
   POST /picker/api/jobs               start a crawl {url, max_pages, max_depth}; 202 + job id, 409 if one is running
   GET  /picker/api/jobs               recent jobs
   GET  /picker/api/jobs/{id}          one job with its events
-  GET  /picker/api/pages              ?status &search &job &duplicates_only &limit &offset
+  GET  /picker/api/vocab              the topics, licenses and safety tags (one list, defined in tags.py)
+  GET  /picker/api/pages              ?status &search &job &duplicates_only &topic &license &untagged &limit &offset
   GET  /picker/api/pages/{id}         one page with its sections
   GET  /picker/api/pages/{id}/original  the stored page, made safe to show in a sandboxed frame
-  POST /picker/api/pages/status       {ids, status}: a page and all its sections
-  POST /picker/api/sections/status    {ids, status}: only these sections
+  POST /picker/api/pages/status       {ids, status, confirm_unknown_license}: a page and all its sections
+  POST /picker/api/sections/status    {ids, status, confirm_unknown_license}: only these sections
+  POST /picker/api/pages/tags         {ids, topics, license, safety_tags}: set the tags on one or many pages
+
+Approving needs tags (see tags.py). A refused approval is a 409 whose body says which pages and why.
 
 This file only wires HTTP to Staging. It is a separate app from `rag serve` and it holds scraped,
 untrusted text, so the guards below run on every request before any route:
@@ -33,11 +37,19 @@ from urllib.parse import urlsplit
 from fastapi import FastAPI, HTTPException, Query, Request, Response
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
-from pydantic import BaseModel, Field, PositiveInt, field_validator
+from pydantic import BaseModel, Field, PositiveInt, field_validator, model_validator
 
 from survival_rag import config
 from survival_rag.picker.original import sanitize_original
 from survival_rag.picker.staging import Job, Staging, Status, run_crawl_job
+from survival_rag.picker.tags import (
+    LICENSE_IDS,
+    TOPIC_IDS,
+    ApprovalRefused,
+    TagError,
+    validate_tags,
+    vocabulary,
+)
 
 WEB_DIST = config.ROOT / "web" / "dist"
 API = "/picker/api"
@@ -121,6 +133,24 @@ class JobBody(BaseModel):
 class StatusBody(BaseModel):
     ids: list[PositiveInt] = Field(min_length=1, max_length=_MAX_IDS)
     status: Status
+    # Only for a license marked unknown. The page asks the person first, then sends true.
+    confirm_unknown_license: bool = False
+
+
+class TagsBody(BaseModel):
+    ids: list[PositiveInt] = Field(min_length=1, max_length=_MAX_IDS)
+    topics: list[str] = Field(max_length=len(TOPIC_IDS))
+    license: str | None
+    safety_tags: list[str] = Field(max_length=_MAX_IDS)
+
+    @model_validator(mode="after")
+    def in_the_vocabulary(self) -> "TagsBody":
+        # The words are tags.py's to judge. A bad one is a 422 that says which and what is allowed.
+        try:
+            validate_tags(self.topics, self.license, self.safety_tags)
+        except TagError as error:
+            raise ValueError(str(error)) from error
+        return self
 
 
 def create_app(
@@ -184,19 +214,31 @@ def create_app(
             raise HTTPException(404, "No such job")
         return _job_json(job, with_events=True)
 
+    @app.get(f"{API}/vocab")
+    def vocab() -> dict[str, list[dict[str, str]]]:
+        return vocabulary()
+
     @app.get(f"{API}/pages")
     def list_pages(
         status: Status | None = None,
         search: str | None = Query(default=None, max_length=_MAX_SEARCH_CHARS),
         job: int | None = None,
         duplicates_only: bool = False,
+        topic: str | None = Query(default=None, max_length=_MAX_SEARCH_CHARS),
+        license: str | None = Query(default=None, max_length=_MAX_SEARCH_CHARS),
+        untagged: bool = False,
         limit: int = Query(default=config.PICKER_PAGE_SIZE, ge=1, le=config.PICKER_PAGE_SIZE_MAX),
         offset: int = Query(default=0, ge=0),
     ) -> dict[str, object]:
+        # A word outside the vocabulary is a typo, not "no pages": say so.
+        if topic is not None and topic not in TOPIC_IDS:
+            raise HTTPException(422, f'Unknown topic "{topic}". Choose from: {", ".join(TOPIC_IDS)}')
+        if license is not None and license not in LICENSE_IDS:
+            raise HTTPException(422, f'Unknown license "{license}". Choose from: {", ".join(LICENSE_IDS)}')
         # One row more than asked, to know whether a next page exists without a second count query.
         rows = staging.list_pages(
             status=status, search=search or None, job_id=job, duplicates_only=duplicates_only,
-            limit=limit + 1, offset=offset,
+            topic=topic, license=license, untagged=untagged, limit=limit + 1, offset=offset,
         )  # fmt: skip
         return {"pages": [asdict(row) for row in rows[:limit]], "has_more": len(rows) > limit}
 
@@ -220,14 +262,25 @@ def create_app(
             headers={"Content-Security-Policy": original_csp_header},
         )
 
-    @app.post(f"{API}/pages/status")
-    def set_pages(body: StatusBody) -> dict[str, int]:
-        staging.set_page_status(body.ids, body.status)
+    @app.post(f"{API}/pages/status", response_model=None)
+    def set_pages(body: StatusBody) -> dict[str, int] | JSONResponse:
+        try:
+            staging.set_page_status(body.ids, body.status, confirm_unknown_license=body.confirm_unknown_license)
+        except ApprovalRefused as refusal:
+            return _refused(refusal)
         return staging.counts()
 
-    @app.post(f"{API}/sections/status")
-    def set_sections(body: StatusBody) -> dict[str, int]:
-        staging.set_section_status(body.ids, body.status)
+    @app.post(f"{API}/sections/status", response_model=None)
+    def set_sections(body: StatusBody) -> dict[str, int] | JSONResponse:
+        try:
+            staging.set_section_status(body.ids, body.status, confirm_unknown_license=body.confirm_unknown_license)
+        except ApprovalRefused as refusal:
+            return _refused(refusal)
+        return staging.counts()
+
+    @app.post(f"{API}/pages/tags")
+    def set_tags(body: TagsBody) -> dict[str, int]:
+        staging.set_page_tags(body.ids, body.topics, body.license, body.safety_tags)
         return staging.counts()
 
     @app.get("/")
@@ -259,6 +312,20 @@ def _refuse(request: Request, token: str, allowed_hosts: set[str]) -> JSONRespon
     if not secrets.compare_digest(sent, token.encode()):
         return JSONResponse({"detail": "Missing or wrong token"}, status_code=403)
     return None
+
+
+def _refused(refusal: ApprovalRefused) -> JSONResponse:
+    """The 409 for a refused approval. `detail` is a sentence for the page to show as it is, and the
+    lists let it say which pages, so the person can go and tag them."""
+    return JSONResponse(
+        {
+            "detail": str(refusal),
+            "reason": refusal.reason,
+            "untagged_page_ids": refusal.untagged_page_ids,
+            "unknown_license_page_ids": refusal.unknown_license_page_ids,
+        },
+        status_code=409,
+    )
 
 
 def _job_json(job: Job, *, with_events: bool) -> dict[str, object]:
