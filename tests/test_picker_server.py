@@ -532,7 +532,8 @@ def test_the_web_source_never_renders_scraped_text_as_html() -> None:
     src = Path(__file__).parent.parent / "web" / "src"
     files = [f for f in src.rglob("*") if f.suffix in {".ts", ".tsx", ".html", ".js", ".jsx"}]
     assert any(f.name == "PickerApp.tsx" for f in files), "the picker front end is not where the test looks"
-    for forbidden in ("dangerouslySetInnerHTML", "rehype-raw", "innerHTML", "outerHTML", "insertAdjacentHTML", "document.write"):
+    # allow-scripts: next to the frame's allow-same-origin it would let the stored page remove its own sandbox.
+    for forbidden in ("dangerouslySetInnerHTML", "rehype-raw", "innerHTML", "outerHTML", "insertAdjacentHTML", "document.write", "allow-scripts"):
         found = [str(f.relative_to(src)) for f in files if forbidden in f.read_text(encoding="utf-8")]
         assert found == [], f"{forbidden} in {found}"
     package = (src.parent / "package.json").read_text(encoding="utf-8")
@@ -544,7 +545,20 @@ def test_the_page_has_no_outside_address() -> None:
     page = (web / "picker.html").read_text(encoding="utf-8")
     assert "http://" not in page and "https://" not in page
     iframe_source = (web / "src" / "picker" / "Preview.tsx").read_text(encoding="utf-8")
-    assert 'sandbox=""' in iframe_source  # not "allow-scripts", not left off
+    # Exactly this flag: sandbox="" never sends the request in Chromium, and anything more (forms,
+    # popups, scripts) is not needed. The sealed document comes from the response header, tested below.
+    assert 'sandbox="allow-same-origin"' in iframe_source
+    assert iframe_source.count("sandbox=") == 1
+
+
+def test_the_original_header_keeps_the_document_sealed() -> None:
+    # The iframe tag allows same-origin, so this header is the layer that keeps the document opaque and
+    # script-free. A flag added here would open it up.
+    csp = original_csp(PORT)
+    assert csp.startswith("sandbox;")
+    assert "allow-" not in csp
+    directives = [part.strip().split(" ")[0] for part in csp.split(";")]
+    assert directives.count("sandbox") == 1
 
 
 # --- `rag picker` -------------------------------------------------------------------------------------

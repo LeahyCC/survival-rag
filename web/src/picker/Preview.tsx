@@ -196,11 +196,19 @@ export function Preview({ pageId }: { pageId: number }) {
 
         <div className="original">
           <h3>Original page</h3>
-          {/* sandbox="" turns everything off: no scripts, forms, popups or same-origin access. The
-              address is our stored copy, never the live site. */}
+          {/* The address is our stored copy, never the live site.
+              Why not an empty sandbox attribute: Chromium then gives the frame an opaque origin and its local
+              network rules treat that as public, so the request to our localhost address is never
+              sent and the frame stays blank.
+              Why this is still safe: the response carries a Content-Security-Policy "sandbox"
+              header with no flags (server.py, original_csp), which re-seals the loaded document as
+              opaque and script-free. With no scripts able to run, the same-origin flag grants
+              nothing.
+              NEVER add the scripts flag next to it (the sandbox flag named allow- plus "scripts"):
+              scripts plus same-origin lets the frame remove its own sandbox. */}
           <iframe
             title="The original page, as stored"
-            sandbox=""
+            sandbox="allow-same-origin"
             src={originalUrl(page.id)}
           />
         </div>

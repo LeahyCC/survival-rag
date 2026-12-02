@@ -53,13 +53,16 @@ APP_CSP = (
     "default-src 'self'; img-src 'self' data:; object-src 'none'; base-uri 'none'; "
     "frame-ancestors 'none'; frame-src 'self'"
 )
-# For the stored page inside the iframe. `sandbox` repeats the iframe's own sandbox as a header, so
-# opening the address directly in a tab is sandboxed too. Everything but inline styles and inline
-# pictures is blocked, so the stored page cannot reach the network even if the sanitizer misses a tag.
+# For the stored page inside the iframe. This header is the layer that seals the document: `sandbox`
+# with no allow- flags gives it an opaque origin and no scripts, forms or popups, whatever the iframe
+# tag says. The frame itself uses sandbox="allow-same-origin" (see Preview.tsx), which grants nothing
+# on top of this header. So `sandbox` must stay here and must never gain an allow- flag. Everything
+# but inline styles and inline pictures is blocked, so the stored page cannot reach the network even
+# if the sanitizer misses a tag.
 #
-# frame-ancestors names the two allowed origins and does not use 'self'. `sandbox` gives this document
-# an opaque origin, and 'self' then matches no ancestor, so Chrome refused to frame it and the view
-# was blank. The ancestor that frames it is our own app page, on one of the two hosts we accept.
+# frame-ancestors names the two allowed origins and does not use 'self': with `sandbox` the document
+# has an opaque origin, which 'self' does not match. The ancestor is our own app page, on one of the
+# two hosts we accept.
 def original_csp(port: int) -> str:
     return (
         "sandbox; default-src 'none'; style-src 'unsafe-inline'; img-src data:; "
