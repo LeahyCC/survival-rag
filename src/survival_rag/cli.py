@@ -1,4 +1,4 @@
-"""Command line: rag fetch | ingest | search | ask | picker-crawl | picker-clean | picker-list | picker."""
+"""Command line: rag fetch | ingest | search | ask | picker-crawl | picker-clean | picker-list | picker | picker-export."""
 
 import argparse
 import io
@@ -59,6 +59,11 @@ def main() -> None:
     picker = commands.add_parser("picker", help="run the Corpus Picker web page (step 4)")
     picker.add_argument("--port", type=int, default=config.PICKER_PORT)
 
+    export = commands.add_parser("picker-export", help="write the approved sections to the corpus folder (Corpus Picker, step 6)")
+    export.add_argument("--per", choices=("page", "section"), default="page", help="one file per page (default) or per section")
+    export.add_argument("--no-index", action="store_true", help="do not write index.jsonl")
+    export.add_argument("--dry-run", action="store_true", help="show what would change and write nothing")
+
     args = parser.parse_args()
     if args.command == "fetch":
         from survival_rag.sources import fetch_all
@@ -96,6 +101,8 @@ def main() -> None:
         _picker_list(args.status, args.search)
     elif args.command == "picker":
         _picker(args.port)
+    elif args.command == "picker-export":
+        _picker_export(args.per, not args.no_index, args.dry_run)
 
 
 def _search(question: str, k: int) -> None:
@@ -172,6 +179,27 @@ def _picker(port: int) -> None:
     # LOCAL_HOST only: the page holds whole scraped pages and is for this PC, not the network.
     print(f"Open http://{LOCAL_HOST}:{port}", flush=True)  # flush: uvicorn takes over before a pipe would show it
     uvicorn.run(create_app(staging, port=port), host=LOCAL_HOST, port=port)
+
+
+def _picker_export(per: str, write_index: bool, dry_run: bool) -> None:
+    from survival_rag.picker.export import ExportMode, ExportReport, default_corpus_dir, export_corpus
+    from survival_rag.picker.staging import DB_NAME, Staging
+
+    staging = Staging(config.PICKER_STAGING_DIR / DB_NAME)
+    report: ExportReport = export_corpus(
+        staging, default_corpus_dir(), per=cast(ExportMode, per), write_index=write_index, dry_run=dry_run
+    )
+    groups = (
+        ("written", report.written), ("unchanged", report.unchanged), ("removed", report.removed),
+        ("kept", report.kept), ("skipped", report.skipped),
+    )  # fmt: skip
+    if dry_run:
+        print("Dry run: nothing is written, removed or created. These are the actions it would take.")
+    for name, items in groups:
+        for item in items:
+            print(f"{name:<9} {item.path}  ({item.reason})")
+    print(", ".join(f"{name} {len(items)}" for name, items in groups))
+    print(f"Corpus folder: {report.corpus_dir}")
 
 
 def _picker_list(status: str | None, search: str | None) -> None:

@@ -102,6 +102,25 @@ export interface PageList {
   hasMore: boolean
 }
 
+export type ExportMode = 'page' | 'section'
+
+/** One line of an export report. `path` is relative to the corpus folder, or a page's address. */
+export interface ExportItem {
+  path: string
+  reason: string
+}
+
+export interface ExportReport {
+  corpusDir: string
+  per: ExportMode
+  dryRun: boolean
+  written: ExportItem[]
+  unchanged: ExportItem[]
+  removed: ExportItem[]
+  kept: ExportItem[]
+  skipped: ExportItem[]
+}
+
 export class ApiError extends Error {
   readonly status: number
 
@@ -317,7 +336,43 @@ export async function setPageTags(ids: number[], tags: PageTags): Promise<number
   return body.list('unapproved_page_ids').map(toId)
 }
 
+/** Where an export writes. The server decides it (config.PICKER_CORPUS_DIR); the page only shows it. */
+export async function getCorpusDir(): Promise<string> {
+  return reader(await getJson('/export'), 'export folder').str('corpus_dir')
+}
+
+/** A dry run only reports what would change. Without it the corpus folder is written. */
+export async function runExport(
+  per: ExportMode,
+  writeIndex: boolean,
+  dryRun: boolean,
+): Promise<ExportReport> {
+  const body = await postJson('/export', { per, write_index: writeIndex, dry_run: dryRun })
+  return parseExportReport(body)
+}
+
 // --- checking replies -------------------------------------------------------------------------
+
+function parseExportItems(body: Fields, key: string): ExportItem[] {
+  return body.list(key).map((item) => {
+    const row = reader(item, `export ${key}`)
+    return { path: row.str('path'), reason: row.str('reason') }
+  })
+}
+
+function parseExportReport(value: unknown): ExportReport {
+  const body = reader(value, 'export report')
+  return {
+    corpusDir: body.str('corpus_dir'),
+    per: body.oneOf('per', ['page', 'section']),
+    dryRun: body.bool('dry_run'),
+    written: parseExportItems(body, 'written'),
+    unchanged: parseExportItems(body, 'unchanged'),
+    removed: parseExportItems(body, 'removed'),
+    kept: parseExportItems(body, 'kept'),
+    skipped: parseExportItems(body, 'skipped'),
+  }
+}
 
 function parseJob(value: unknown): Job {
   const body = reader(value, 'job')

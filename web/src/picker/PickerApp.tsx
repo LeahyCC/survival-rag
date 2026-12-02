@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 
 import { CrawlView } from './CrawlView'
+import { ExportView } from './ExportView'
 import { PagesView } from './PagesView'
 import { Preview } from './Preview'
 import { pagesHash, parseRoute, type Route } from './route'
@@ -35,12 +36,19 @@ export function PickerApp() {
           >
             Pages
           </a>
+          <a
+            href="#/export"
+            aria-current={route.view === 'export' ? 'page' : undefined}
+          >
+            Export
+          </a>
         </nav>
       </header>
 
       {route.view === 'crawl' && <CrawlView />}
       {route.view === 'pages' && <PagesView jobId={route.jobId} />}
       {route.view === 'preview' && <Preview pageId={route.id} />}
+      {route.view === 'export' && <ExportView />}
     </main>
   )
 }

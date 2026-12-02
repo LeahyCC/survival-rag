@@ -14,6 +14,9 @@
   POST /picker/api/sections/status    {ids, status, confirm_unknown_license}: only these sections
   POST /picker/api/pages/tags         {ids, topics, license, safety_tags}: set the tags on one or many pages;
                                       replies {counts, unapproved_page_ids} (approved pages set back to staged)
+  GET  /picker/api/export             the corpus folder the export writes to
+  POST /picker/api/export             {per, write_index, dry_run}: write the approved sections to the corpus
+                                      folder (dry_run only reports); replies the report
 
 Approving needs tags (see tags.py). A refused approval is a 409 whose body says which pages and why.
 
@@ -33,6 +36,7 @@ import threading
 from collections.abc import Awaitable, Callable
 from dataclasses import asdict, dataclass
 from pathlib import Path
+from typing import Literal
 from urllib.parse import urlsplit
 
 from fastapi import FastAPI, HTTPException, Query, Request, Response
@@ -41,6 +45,7 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field, PositiveInt, field_validator, model_validator
 
 from survival_rag import config
+from survival_rag.picker.export import ExportError, ExportMode, default_corpus_dir, export_corpus
 from survival_rag.picker.original import sanitize_original
 from survival_rag.picker.staging import Job, Staging, Status, run_crawl_job
 from survival_rag.picker.tags import (
@@ -154,18 +159,27 @@ class TagsBody(BaseModel):
         return self
 
 
+class ExportBody(BaseModel):
+    per: Literal["page", "section"] = "page"
+    write_index: bool = True
+    dry_run: bool = False
+
+
 def create_app(
     staging: Staging,
     *,
     start_job: StartJob = start_in_thread,
     port: int = config.PICKER_PORT,
     web_dist: Path = WEB_DIST,
+    corpus_dir: Path | None = None,
 ) -> FastAPI:
     app = FastAPI(title="survival-rag picker")
     token = secrets.token_urlsafe(32)  # new on every start, so a stale or guessed one never works
     allowed_hosts = {f"{LOCAL_HOST}:{port}", f"localhost:{port}"}
     original_csp_header = original_csp(port)
     start_lock = threading.Lock()
+    export_lock = threading.Lock()  # two exports at once would race on the manifest
+    corpus = corpus_dir if corpus_dir is not None else default_corpus_dir()
     # A crawl thread dies with the process, so a job still marked running now is a dead crawl, and
     # would answer 409 to every new crawl for good.
     staging.fail_running_jobs("Stopped: the picker was restarted during this crawl")
@@ -285,6 +299,20 @@ def create_app(
         # the page can tell the person instead of leaving them to find out at export.
         unapproved = staging.set_page_tags(body.ids, body.topics, body.license, body.safety_tags)
         return {"counts": staging.counts(), "unapproved_page_ids": unapproved}
+
+    @app.get(f"{API}/export")
+    def export_target() -> dict[str, str]:
+        return {"corpus_dir": str(corpus)}
+
+    @app.post(f"{API}/export")
+    def export(body: ExportBody) -> dict[str, object]:
+        per: ExportMode = body.per
+        try:
+            with export_lock:
+                report = export_corpus(staging, corpus, per=per, write_index=body.write_index, dry_run=body.dry_run)
+        except ExportError as error:
+            raise HTTPException(500, f"Export stopped before writing anything: {error}") from error
+        return report.to_dict()
 
     @app.get("/")
     def index() -> FileResponse:
