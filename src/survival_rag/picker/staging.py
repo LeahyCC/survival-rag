@@ -302,14 +302,19 @@ class Staging:
         crawl. If the text changed, the row and its sections are replaced and the status goes back to
         staged: what was approved is no longer what is stored.
         """
+        # Cleaning is slow and pure, so it runs before the write lock is taken: a crawl thread must not
+        # hold up the UI's approve and reject clicks while it parses HTML. The cheap look at the stored
+        # row first lets an unchanged page skip even that.
+        with self._connect() as conn:
+            seen = conn.execute("SELECT id, raw_html FROM pages WHERE url = ?", (page.url,)).fetchone()
+        if seen is not None and seen["raw_html"] == page.html:
+            return int(seen["id"])  # same bytes give the same markdown
+        cleaned = clean_page(page.html, page.final_url)
+        page_hash = content_hash(cleaned.markdown)
+        section_hashes = [content_hash(section.markdown) for section in cleaned.sections]
         with self._write() as conn:
-            existing = conn.execute(
-                "SELECT id, raw_html, content_hash FROM pages WHERE url = ?", (page.url,)
-            ).fetchone()
-            if existing is not None and existing["raw_html"] == page.html:
-                return int(existing["id"])  # same bytes give the same markdown, so skip cleaning
-            cleaned = clean_page(page.html, page.final_url)
-            page_hash = content_hash(cleaned.markdown)
+            # Read again under the lock: another thread may have staged this URL since the look above.
+            existing = conn.execute("SELECT id, content_hash FROM pages WHERE url = ?", (page.url,)).fetchone()
             if existing is not None and existing["content_hash"] == page_hash:
                 return int(existing["id"])
             stored = (
@@ -336,7 +341,6 @@ class Staging:
                     " job_id = COALESCE(?, job_id) WHERE id = ?",
                     (*stored, job_id, page_id),
                 )
-            section_hashes = [content_hash(section.markdown) for section in cleaned.sections]
             conn.executemany(
                 "INSERT INTO sections (page_id, position, heading, level, markdown, content_hash) VALUES (?, ?, ?, ?, ?, ?)",
                 [
@@ -348,12 +352,15 @@ class Staging:
             page_hashes = {page_hash}
             if existing is not None:
                 page_hashes.add(existing["content_hash"])
-            dependents = _near_dependents(conn, page_id)
+            # Near flags are checked again for this page, for pages that pointed near it, and for any
+            # page whose exact flag just changed: a copy that stops being exact (its original was
+            # edited) may now be a near copy, and its old near flag was cleared when it was exact.
+            recheck = {page_id: None, **dict.fromkeys(_near_dependents(conn, page_id))}
             for hash_ in page_hashes:
-                _flag_exact_pages(conn, hash_)
+                recheck.update(dict.fromkeys(_flag_exact_pages(conn, hash_)))
             for hash_ in {*section_hashes, *old_section_hashes}:
                 _flag_exact_sections(conn, hash_)
-            for target in (page_id, *dependents):
+            for target in recheck:
                 _flag_near(conn, target)
             return page_id
 
@@ -475,12 +482,16 @@ class Staging:
 # row (lowest id) with a given hash is the original and every later one points at it.
 
 
-def _flag_exact_pages(conn: sqlite3.Connection, hash_: str) -> None:
+def _flag_exact_pages(conn: sqlite3.Connection, hash_: str) -> list[int]:
+    """Recompute the exact flags for one hash. Returns the ids of pages whose flag changed."""
+    before = dict(conn.execute("SELECT id, duplicate_of FROM pages WHERE content_hash = ?", (hash_,)).fetchall())
     conn.execute(
         "UPDATE pages SET duplicate_of = NULLIF((SELECT MIN(x.id) FROM pages x WHERE x.content_hash = pages.content_hash), id)"
         " WHERE content_hash = ?",
         (hash_,),
     )
+    after = conn.execute("SELECT id, duplicate_of FROM pages WHERE content_hash = ?", (hash_,)).fetchall()
+    return [row["id"] for row in after if before.get(row["id"]) != row["duplicate_of"]]
 
 
 def _flag_exact_sections(conn: sqlite3.Connection, hash_: str) -> None:

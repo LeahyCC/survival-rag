@@ -259,6 +259,23 @@ def test_changing_the_original_repoints_its_copies(staging: Staging) -> None:
     assert detail is not None and detail.duplicate_of is None  # no longer a copy of anything
 
 
+def test_a_copy_whose_original_is_edited_becomes_a_near_copy(staging: Staging) -> None:
+    words = numbered("w", 200)
+    original = staging.stage(fetched(f"{BASE}/a", article("Guide", words)))
+    copy = staging.stage(fetched(f"{BASE}/b", article("Guide", words)))
+    before = staging.get_page(copy)
+    assert before is not None and before.duplicate_of == original
+
+    edited = [*words[:100], "changed", *words[101:]]  # one word in 200
+    staging.stage(fetched(f"{BASE}/a", article("Guide", edited)))
+
+    after = staging.get_page(copy)
+    assert after is not None
+    assert after.duplicate_of is None  # no longer an exact copy
+    assert after.near_duplicate_of == original  # but still a near one
+    assert after.near_duplicate_score is not None and after.near_duplicate_score >= 0.9
+
+
 # --- approving ----------------------------------------------------------------------------------------
 
 
