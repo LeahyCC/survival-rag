@@ -110,6 +110,10 @@ PICKER_MAX_DEPTH = 2
 # if M: changes. Deleting picker.db undoes staging completely; nothing else reads it yet.
 PICKER_STAGING_DIR = Path(os.environ.get("RAG_PICKER_STAGING_DIR", r"M:\AI\Bots\survival-rag\staging"))
 
+# Per-site tag defaults for the picker (host, topics, license, safety tags), a TOML file at the repo root
+# like sources.toml. Read by picker/tags.py when a page is staged for the first time.
+PICKER_PRESETS_FILE = ROOT / "picker_presets.toml"
+
 # Two staged pages count as near duplicates when their 5-word shingles overlap this much (Jaccard).
 # One changed word spoils 5 of a page's shingles, so on a 100 word page 0.9 still allows about one
 # edit in a hundred words: the same page with a new date, counter or banner line. Lower and pages

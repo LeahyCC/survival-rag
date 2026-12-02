@@ -14,7 +14,30 @@ export const DEFAULT_MAX_PAGES = 25
 export const DEFAULT_MAX_DEPTH = 2
 export const PAGE_SIZE = 50
 
-export interface PageSummary {
+// The words behind the tags (topic ids, license ids) are the server's: GET /vocab says which exist.
+// They stay plain strings here so a new topic needs no change to this file.
+export interface PageTags {
+  topics: string[]
+  license: string | null
+  safetyTags: string[]
+}
+
+// The one license value the page treats specially, because tags.py does (UNKNOWN_LICENSE).
+export const UNKNOWN_LICENSE = 'unknown'
+
+export interface Choice {
+  id: string
+  label: string
+  description: string
+}
+
+export interface Vocab {
+  topics: Choice[]
+  licenses: Choice[]
+  safetyTags: Choice[]
+}
+
+export interface PageSummary extends PageTags {
   id: number
   url: string
   title: string
@@ -24,6 +47,12 @@ export interface PageSummary {
   duplicateOf: number | null
   nearDuplicateOf: number | null
   nearDuplicateScore: number | null
+  tagsFromPreset: boolean
+}
+
+/** Approval needs a topic and a license, saved. The server enforces it; this only explains it. */
+export function isTagged(tags: PageTags): boolean {
+  return tags.topics.length > 0 && tags.license !== null
 }
 
 export interface Section {
@@ -61,6 +90,9 @@ export interface PageFilters {
   status: Status | 'all'
   search: string
   duplicatesOnly: boolean
+  topic: string // '' means any
+  license: string // '' means any
+  untaggedOnly: boolean
   jobId: number | null
   offset: number
 }
@@ -76,6 +108,25 @@ export class ApiError extends Error {
   constructor(message: string, status: number) {
     super(message)
     this.status = status
+  }
+}
+
+/** The server said no to an approval (409). The ids say which pages, so the page can name them. */
+export class ApprovalRefused extends ApiError {
+  readonly reason: 'untagged' | 'unknown_license'
+  readonly untaggedPageIds: number[]
+  readonly unknownLicensePageIds: number[]
+
+  constructor(
+    message: string,
+    reason: 'untagged' | 'unknown_license',
+    untaggedPageIds: number[],
+    unknownLicensePageIds: number[],
+  ) {
+    super(message, 409)
+    this.reason = reason
+    this.untaggedPageIds = untaggedPageIds
+    this.unknownLicensePageIds = unknownLicensePageIds
   }
 }
 
@@ -119,19 +170,39 @@ async function postJson(path: string, body: unknown, retry = true): Promise<unkn
 
 async function readReply(response: Response): Promise<unknown> {
   if (response.ok) return response.json()
-  throw new ApiError(await errorText(response), response.status)
+  throw await failure(response)
 }
 
-async function errorText(response: Response): Promise<string> {
+async function failure(response: Response): Promise<ApiError> {
   try {
     const body: unknown = await response.json()
+    if (response.status === 409 && isRecord(body) && body.reason !== undefined) {
+      const fields = new Fields(body, 'refused approval')
+      return new ApprovalRefused(
+        fields.str('detail'),
+        fields.oneOf('reason', ['untagged', 'unknown_license']),
+        fields.list('untagged_page_ids').map(toId),
+        fields.list('unknown_license_page_ids').map(toId),
+      )
+    }
     const detail = isRecord(body) ? body.detail : undefined
-    if (typeof detail === 'string') return detail
-    if (response.status === 422) return 'Check the form: one of the values is not allowed.'
+    if (typeof detail === 'string') return new ApiError(detail, response.status)
+    if (response.status === 422) {
+      return new ApiError('Check the form: one of the values is not allowed.', response.status)
+    }
   } catch {
     // Not JSON. Fall through to the status line.
   }
-  return `The picker answered ${response.status}. Is \`rag picker\` still running?`
+  return new ApiError(
+    `The picker answered ${response.status}. Is \`rag picker\` still running?`,
+    response.status,
+  )
+}
+
+function toId(value: unknown): number {
+  if (typeof value !== 'number')
+    throw new Error('Bad reply for a refused approval: an id is not a number')
+  return value
 }
 
 // --- calls --------------------------------------------------------------------------------------
@@ -165,6 +236,9 @@ export async function getPages(filters: PageFilters): Promise<PageList> {
   if (filters.status !== 'all') query.set('status', filters.status)
   if (filters.search.trim()) query.set('search', filters.search.trim())
   if (filters.duplicatesOnly) query.set('duplicates_only', 'true')
+  if (filters.topic) query.set('topic', filters.topic)
+  if (filters.license) query.set('license', filters.license)
+  if (filters.untaggedOnly) query.set('untagged', 'true')
   if (filters.jobId !== null) query.set('job', String(filters.jobId))
   const body = reader(await getJson(`/pages?${query}`), 'page list')
   return { pages: body.list('pages').map(parsePageSummary), hasMore: body.bool('has_more') }
@@ -183,14 +257,64 @@ export function originalUrl(pageId: number): string {
   return `${BASE}/pages/${pageId}/original`
 }
 
-/** Set pages and every section on them. */
-export async function setPageStatus(ids: number[], status: Status): Promise<void> {
-  await postJson('/pages/status', { ids, status })
+// The vocabulary does not change while the server runs, so it is read once. A failed read is not
+// remembered, or the page would keep showing no choices until a reload.
+let vocab: Promise<Vocab> | null = null
+
+export function getVocab(): Promise<Vocab> {
+  if (vocab === null) {
+    const pending = getJson('/vocab').then(parseVocab)
+    pending.catch(() => {
+      if (vocab === pending) vocab = null
+    })
+    vocab = pending
+  }
+  return vocab
+}
+
+/**
+ * Set pages and every section on them. Approving can be refused with ApprovalRefused. The
+ * confirmation is only for an unknown license, and only after the person has said yes.
+ */
+export async function setPageStatus(
+  ids: number[],
+  status: Status,
+  confirmUnknownLicense = false,
+): Promise<void> {
+  await postJson('/pages/status', { ids, status, confirm_unknown_license: confirmUnknownLicense })
 }
 
 /** Set only these sections. The page's own status stays as it was. */
-export async function setSectionStatus(ids: number[], status: Status): Promise<void> {
-  await postJson('/sections/status', { ids, status })
+export async function setSectionStatus(
+  ids: number[],
+  status: Status,
+  confirmUnknownLicense = false,
+): Promise<void> {
+  await postJson('/sections/status', {
+    ids,
+    status,
+    confirm_unknown_license: confirmUnknownLicense,
+  })
+}
+
+/** The notice for pages the server set back to staged because their new tags no longer allow approval. */
+export const UNAPPROVED_NOTICE = 'Moved back to staged: tags no longer allow approval.'
+
+/**
+ * Replace the tags on these pages. Returns the ids of approved pages that the server moved back to
+ * staged because the new tags no longer allow approval (empty when none).
+ */
+export async function setPageTags(ids: number[], tags: PageTags): Promise<number[]> {
+  const body = reader(
+    await postJson('/pages/tags', {
+      ids,
+      topics: tags.topics,
+      license: tags.license,
+      safety_tags: tags.safetyTags,
+    }),
+    'tag change',
+  )
+  return body.list('unapproved_page_ids').map(toId)
 }
 
 // --- checking replies -------------------------------------------------------------------------
@@ -218,6 +342,23 @@ function parseEvent(value: unknown): JobEvent {
   }
 }
 
+function parseChoices(value: unknown, what: string): Choice[] {
+  if (!Array.isArray(value)) throw new Error(`Bad reply for vocab: "${what}" is not a list`)
+  return value.map((item: unknown) => {
+    const body = reader(item, what)
+    return { id: body.str('id'), label: body.str('label'), description: body.str('description') }
+  })
+}
+
+function parseVocab(value: unknown): Vocab {
+  const body = reader(value, 'vocab')
+  return {
+    topics: parseChoices(body.raw.topics, 'topics'),
+    licenses: parseChoices(body.raw.licenses, 'licenses'),
+    safetyTags: parseChoices(body.raw.safety_tags, 'safety_tags'),
+  }
+}
+
 function parsePageSummary(value: unknown): PageSummary {
   const body = reader(value, 'page')
   return {
@@ -230,6 +371,10 @@ function parsePageSummary(value: unknown): PageSummary {
     duplicateOf: body.numOrNull('duplicate_of'),
     nearDuplicateOf: body.numOrNull('near_duplicate_of'),
     nearDuplicateScore: body.numOrNull('near_duplicate_score'),
+    topics: body.strList('topics'),
+    license: body.strOrNull('license'),
+    safetyTags: body.strList('safety_tags'),
+    tagsFromPreset: body.bool('tags_from_preset'),
   }
 }
 
@@ -298,6 +443,13 @@ class Fields {
     const value = this.raw[key]
     if (!Array.isArray(value)) throw this.bad(key)
     return value
+  }
+
+  strList(key: string): string[] {
+    return this.list(key).map((item) => {
+      if (typeof item !== 'string') throw this.bad(key)
+      return item
+    })
   }
 
   oneOf<T extends string>(key: string, allowed: readonly T[]): T {

@@ -15,7 +15,7 @@ from fastapi.testclient import TestClient
 
 from picker_fakes import html, make
 from survival_rag import cli, config
-from survival_rag.picker import server
+from survival_rag.picker import server, tags
 from survival_rag.picker.fetch import FetchedPage
 from survival_rag.picker.server import API, APP_CSP, TOKEN_HEADER, CrawlRequest, create_app, original_csp
 from survival_rag.picker.staging import Staging, run_crawl_job
@@ -366,6 +366,7 @@ def three_pages(staging: Staging) -> list[int]:
         staging.stage(fetched(f"{BASE}/fire", SECTIONED.replace("Water", "Fire").replace("water", "wood"))),
         staging.stage(fetched(f"{BASE}/copy", SECTIONED)),  # the same text as /water
     ]
+    staging.set_page_tags(ids, ["water"], "public-domain", [])  # approving needs tags since feature 5
     staging.set_page_status([ids[1]], "approved")
     return ids
 
@@ -477,6 +478,199 @@ def test_bad_status_bodies_are_422(post: Callable[..., httpx.Response], path: st
 
 def test_counts_endpoint_reports_every_status(client: TestClient, three_pages: list[int]) -> None:
     assert client.get(f"{API}/counts").json() == {"staged": 2, "approved": 1, "rejected": 0}
+
+
+# --- tags ---------------------------------------------------------------------------------------------
+
+
+@pytest.fixture
+def untagged_pages(staging: Staging) -> list[int]:
+    """Three pages on a host with no preset, so none has tags."""
+    return [
+        staging.stage(fetched(f"{BASE}/water", SECTIONED)),
+        staging.stage(fetched(f"{BASE}/fire", SECTIONED.replace("Water", "Fire").replace("water", "wood"))),
+        staging.stage(fetched(f"{BASE}/rope", SECTIONED.replace("Water", "Rope").replace("water", "cord"))),
+    ]
+
+
+def test_vocab_returns_all_three_lists_with_labels_and_descriptions(client: TestClient) -> None:
+    vocab = client.get(f"{API}/vocab").json()
+    assert [t["id"] for t in vocab["topics"]] == list(tags.TOPIC_IDS)
+    assert {"id": "first-aid", "label": "First aid", "description": ""} in vocab["topics"]
+    assert [lic["id"] for lic in vocab["licenses"]] == ["public-domain", "cc-by", "cc-by-sa", "non-commercial", "unknown"]
+    assert [s["id"] for s in vocab["safety_tags"]] == ["medical-verify", "never-eat", "historical", "community-advice"]
+    assert all(s["description"] for s in vocab["safety_tags"])  # the page shows a line next to each
+
+
+def test_the_tags_endpoint_sets_tags_on_many_pages_at_once(
+    client: TestClient, post: Callable[..., httpx.Response], untagged_pages: list[int]
+) -> None:
+    body = {"ids": untagged_pages[:2], "topics": ["fire", "water"], "license": "cc-by-sa", "safety_tags": ["never-eat"]}
+    assert post("pages/tags", body).status_code == 200
+    for page_id in untagged_pages[:2]:
+        detail = client.get(f"{API}/pages/{page_id}").json()
+        assert (detail["topics"], detail["license"], detail["safety_tags"]) == (["water", "fire"], "cc-by-sa", ["never-eat"])
+        assert detail["tags_from_preset"] is False
+    other = client.get(f"{API}/pages/{untagged_pages[2]}").json()
+    assert (other["topics"], other["license"], other["safety_tags"]) == ([], None, [])
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        {"ids": [1], "topics": ["wter"], "license": "cc-by", "safety_tags": []},
+        {"ids": [1], "topics": ["water"], "license": "gpl", "safety_tags": []},
+        {"ids": [1], "topics": ["water"], "license": "cc-by", "safety_tags": ["safe"]},
+        {"ids": [1], "topics": "water", "license": "cc-by", "safety_tags": []},
+        {"ids": [], "topics": ["water"], "license": "cc-by", "safety_tags": []},
+        {"ids": [0], "topics": ["water"], "license": "cc-by", "safety_tags": []},
+        {"topics": ["water"], "license": "cc-by", "safety_tags": []},
+        {"ids": [1], "topics": ["water"], "safety_tags": []},
+    ],
+)
+def test_bad_tag_bodies_are_422_and_change_nothing(
+    client: TestClient, post: Callable[..., httpx.Response], untagged_pages: list[int], body: dict[str, object]
+) -> None:
+    assert post("pages/tags", body).status_code == 422
+    assert client.get(f"{API}/pages/{untagged_pages[0]}").json()["topics"] == []
+
+
+def test_the_422_for_a_bad_topic_says_which_word_and_what_is_allowed(post: Callable[..., httpx.Response], untagged_pages: list[int]) -> None:
+    response = post("pages/tags", {"ids": untagged_pages, "topics": ["wter"], "license": "cc-by", "safety_tags": []})
+    assert response.status_code == 422
+    assert "wter" in response.text and "Choose from" in response.text
+
+
+def test_tag_changes_need_the_token_and_the_host(client: TestClient, untagged_pages: list[int]) -> None:
+    body = {"ids": untagged_pages, "topics": ["water"], "license": "cc-by", "safety_tags": []}
+    assert client.post(f"{API}/pages/tags", json=body).status_code == 403
+    bad_origin = {TOKEN_HEADER: token_of(client), "Origin": "https://evil.example"}
+    assert client.post(f"{API}/pages/tags", json=body, headers=bad_origin).status_code == 403
+    assert client.post(f"{API}/pages/tags", json=body, headers={"Host": "evil.example"}).status_code == 400
+    assert client.get(f"{API}/vocab", headers={"Host": "evil.example"}).status_code == 400
+    assert client.get(f"{API}/pages/{untagged_pages[0]}").json()["topics"] == []
+
+
+def test_a_refused_approval_is_409_with_the_untagged_ids_and_changes_nothing(
+    client: TestClient, post: Callable[..., httpx.Response], staging: Staging, untagged_pages: list[int]
+) -> None:
+    staging.set_page_tags(untagged_pages[:1], ["water"], "cc-by", [])  # one page is fine, the other two are not
+
+    response = post("pages/status", {"ids": untagged_pages, "status": "approved"})
+    assert response.status_code == 409
+    body = response.json()
+    assert body["reason"] == "untagged"
+    assert body["untagged_page_ids"] == untagged_pages[1:]
+    assert body["unknown_license_page_ids"] == []
+    assert f"#{untagged_pages[1]}" in body["detail"]
+    assert client.get(f"{API}/counts").json() == {"staged": 3, "approved": 0, "rejected": 0}  # not even the tagged one
+    assert response.headers["x-content-type-options"] == "nosniff"  # the guards still wrap a 409
+
+    section_id = client.get(f"{API}/pages/{untagged_pages[1]}").json()["sections"][0]["id"]
+    refused = post("sections/status", {"ids": [section_id], "status": "approved"})
+    assert refused.status_code == 409 and refused.json()["untagged_page_ids"] == [untagged_pages[1]]
+
+
+def test_unknown_license_is_409_until_the_confirm_is_sent(
+    client: TestClient, post: Callable[..., httpx.Response], untagged_pages: list[int]
+) -> None:
+    page_id = untagged_pages[0]
+    post("pages/tags", {"ids": [page_id], "topics": ["water"], "license": "unknown", "safety_tags": []})
+
+    refused = post("pages/status", {"ids": [page_id], "status": "approved"})
+    assert refused.status_code == 409
+    assert refused.json()["reason"] == "unknown_license"
+    assert refused.json()["unknown_license_page_ids"] == [page_id]
+    assert "unknown" in refused.json()["detail"]
+    assert post("pages/status", {"ids": [page_id], "status": "approved", "confirm_unknown_license": False}).status_code == 409
+    assert client.get(f"{API}/counts").json()["approved"] == 0
+
+    allowed = post("pages/status", {"ids": [page_id], "status": "approved", "confirm_unknown_license": True})
+    assert allowed.status_code == 200
+    assert allowed.json() == {"staged": 2, "approved": 1, "rejected": 0}
+
+    post("pages/status", {"ids": [page_id], "status": "staged"})
+    section_id = client.get(f"{API}/pages/{page_id}").json()["sections"][1]["id"]
+    assert post("sections/status", {"ids": [section_id], "status": "approved"}).status_code == 409
+    assert post("sections/status", {"ids": [section_id], "status": "approved", "confirm_unknown_license": True}).status_code == 200
+
+
+def test_reject_and_back_to_staged_work_on_untagged_pages_over_http(
+    client: TestClient, post: Callable[..., httpx.Response], untagged_pages: list[int]
+) -> None:
+    assert post("pages/status", {"ids": untagged_pages, "status": "rejected"}).json()["rejected"] == 3
+    assert post("pages/status", {"ids": untagged_pages, "status": "staged"}).json()["staged"] == 3
+
+
+def test_the_confirm_must_be_a_boolean(post: Callable[..., httpx.Response], untagged_pages: list[int]) -> None:
+    body = {"ids": untagged_pages, "status": "approved", "confirm_unknown_license": "perhaps"}
+    assert post("pages/status", body).status_code == 422
+
+
+def test_list_rows_and_detail_carry_the_tags_and_where_they_came_from(
+    client: TestClient, staging: Staging, untagged_pages: list[int]
+) -> None:
+    ready = staging.stage(fetched("https://www.ready.gov/drought", (FIXTURES / "ready_gov_drought.html").read_text(encoding="utf-8")))
+    rows = {p["id"]: p for p in client.get(f"{API}/pages").json()["pages"]}
+    assert (rows[ready]["topics"], rows[ready]["license"], rows[ready]["safety_tags"]) == (["disaster-prep"], "public-domain", [])
+    assert rows[ready]["tags_from_preset"] is True
+    assert (rows[untagged_pages[0]]["topics"], rows[untagged_pages[0]]["license"]) == ([], None)
+    assert rows[untagged_pages[0]]["tags_from_preset"] is False
+    assert client.get(f"{API}/pages/{ready}").json()["tags_from_preset"] is True
+
+
+def test_list_filters_by_topic_license_and_untagged(
+    client: TestClient, post: Callable[..., httpx.Response], untagged_pages: list[int]
+) -> None:
+    water, fire, rope = untagged_pages
+    post("pages/tags", {"ids": [water], "topics": ["water", "food"], "license": "cc-by", "safety_tags": []})
+    post("pages/tags", {"ids": [fire], "topics": ["fire"], "license": "unknown", "safety_tags": []})
+
+    def ids(**params: object) -> list[int]:
+        response = client.get(f"{API}/pages", params=params)
+        assert response.status_code == 200
+        return [p["id"] for p in response.json()["pages"]]
+
+    assert ids(topic="food") == [water]
+    assert ids(topic="fire") == [fire]
+    assert ids(license="unknown") == [fire]
+    assert ids(license="cc-by") == [water]
+    assert ids(untagged="true") == [rope]
+    assert ids(untagged="false") == untagged_pages
+    assert ids(topic="water", license="unknown") == []  # filters combine
+
+
+@pytest.mark.parametrize("params", [{"topic": "wter"}, {"license": "gpl"}, {"untagged": "maybe"}])
+def test_a_word_outside_the_vocabulary_in_a_filter_is_422(client: TestClient, params: dict[str, object]) -> None:
+    assert client.get(f"{API}/pages", params=params).status_code == 422
+
+
+def test_the_repro_clearing_tags_after_approval_ends_staged_and_the_reply_says_so(
+    client: TestClient, post: Callable[..., httpx.Response], untagged_pages: list[int]
+) -> None:
+    page_id = untagged_pages[0]
+    post("pages/tags", {"ids": [page_id], "topics": ["water"], "license": "unknown", "safety_tags": []})
+    assert post("pages/status", {"ids": [page_id], "status": "approved", "confirm_unknown_license": True}).status_code == 200
+
+    response = post("pages/tags", {"ids": [page_id], "topics": [], "license": None, "safety_tags": []})
+
+    assert response.status_code == 200
+    assert response.json() == {"counts": {"staged": 3, "approved": 0, "rejected": 0}, "unapproved_page_ids": [page_id]}
+    detail = client.get(f"{API}/pages/{page_id}").json()
+    assert detail["status"] == "staged" and {s["status"] for s in detail["sections"]} == {"staged"}
+
+
+def test_tagging_that_keeps_approvals_reports_no_unapproved_pages(
+    client: TestClient, post: Callable[..., httpx.Response], untagged_pages: list[int]
+) -> None:
+    page_id = untagged_pages[0]
+    post("pages/tags", {"ids": [page_id], "topics": ["water"], "license": "public-domain", "safety_tags": []})
+    post("pages/status", {"ids": [page_id], "status": "approved"})
+
+    response = post("pages/tags", {"ids": untagged_pages, "topics": ["water"], "license": "cc-by", "safety_tags": []})
+
+    assert response.json()["unapproved_page_ids"] == []
+    assert response.json()["counts"] == {"staged": 2, "approved": 1, "rejected": 0}
 
 
 # --- the original page --------------------------------------------------------------------------------

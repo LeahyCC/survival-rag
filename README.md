@@ -142,7 +142,7 @@ To work on the frontend with hot reload, run `uv run rag serve` and `npm --prefi
 
 ## Corpus Picker (in progress)
 
-Goal: crawl a site, preview the cleaned text, tick what to keep, tag it, then export only the approved pages to a corpus folder. Steps 1 (the fetcher), 2 (the cleaner), 3 (staging) and 4 (the web page) exist so far. Tags (step 5) and export (step 6) do not. The quickest way in is step 4, below; steps 1 to 3 are the command line pieces under it. Step 1:
+Goal: crawl a site, preview the cleaned text, tick what to keep, tag it, then export only the approved pages to a corpus folder. Steps 1 (the fetcher), 2 (the cleaner), 3 (staging), 4 (the web page) and 5 (tags) exist so far. Export (step 6) does not. The quickest way in is step 4, below; steps 1 to 3 are the command line pieces under it. Step 1:
 
 ```powershell
 uv run rag picker-crawl https://www.ready.gov/drought --max-pages 5 --save-dir $env:TEMP\crawl-out
@@ -193,6 +193,37 @@ Then open http://127.0.0.1:8001. The script builds `web/` the first time (delete
 - **Undo:** approvals are rows in `picker.db`, so "Back to staged" undoes them. To undo everything, stop the page and delete `picker.db` (and its `-wal` and `-shm` files).
 - **Working on it:** the picker runs from the build, not the Vite dev server. After a change run `npm --prefix web run build`, then `uv run rag picker`. Its API only accepts its own host and origin (127.0.0.1:8001 or localhost:8001), so it cannot sit behind the dev server's proxy, and those checks are not loosened for dev.
 
+Step 5 is tags. **A page needs at least one topic and a license before it can be approved**, and so does any of its sections. Tags sit on the page, and its sections use them. The rule is enforced in staging, not only in the page: a bulk approve with one untagged page approves none of them and names the pages that need tags. Reject and "Back to staged" never need tags.
+
+```
+ Preview: Tags panel above the sections (topics, license, safety tags, Save tags)
+ Pages:   Topic and License columns, filters (topic, license, Untagged only), "Tag ticked pages"
+```
+
+- **Topics** (one or more): water, first aid, food, shelter, fire, navigation, weather, radio, power, tools, sanitation, security, disaster prep, other.
+- **License** (exactly one): public domain, CC BY, CC BY-SA, non-commercial, unknown. **Unknown needs a confirm.** It means we could not tell, so we may not be allowed to keep the text. The page shows a warning and asks before approving, and the API refuses (409) unless the request says `confirm_unknown_license: true`. Check the site's terms first.
+- **Safety tags** (any that apply), for the answers the RAG gives later:
+  - *Medical, verify*: health advice to check against a trusted medical source.
+  - *Never eat on RAG advice*: mushrooms and wild plants, where a wrong guess can kill.
+  - *Historical, pre-1930 source*: old text, so methods, doses and limits may be out of date.
+  - *Community advice*: written by hobbyists, not an official body.
+- **Taking tags away after approving** sends the page and its approved sections back to `staged`, and the page says so ("Moved back to staged: tags no longer allow approval."). That happens when the topics run out, the license is removed, or the license is changed to unknown (which then needs the confirm again). Switching between known licenses, or dropping one of several topics, keeps the approval.
+- **Re-crawling** keeps your tags when a page's text changes. They describe the source, not the text. The status still goes back to `staged`.
+- **Upgrading:** an older `picker.db` upgrades itself on start and keeps its pages and statuses. Its pages start with no tags, so tag them before approving more. Pages that were already approved stay approved.
+- **Site presets:** `picker_presets.toml` at the repo root gives a site's tags a head start. When a page is staged for the first time and its host has a preset, the tags are filled in and the page says so ("filled in from the preset"), so you still check them. A preset never changes tags that are already on a page, and saving the tags yourself clears the mark. The file ships with one entry, `www.ready.gov` (public domain, disaster prep: US government work).
+
+To add a site, add an entry:
+
+```toml
+[[preset]]
+host = "www.cdc.gov"            # the exact host, no https:// and no path. "cdc.gov" does not match "www.cdc.gov".
+topics = ["first-aid"]
+license = "public-domain"
+safety_tags = ["medical-verify"]
+```
+
+The words are checked against the lists above when the picker starts. A mistake stops it with a message that names the entry, for example `picker_presets.toml, entry 2 (host "www.cdc.gov"): topic "wter" is not allowed`.
+
 ## Where things live
 
 | File | Job |
@@ -206,14 +237,15 @@ Then open http://127.0.0.1:8001. The script builds `web/` the first time (delete
 | `store.py` | save vectors, search in vector, keyword or hybrid mode |
 | `keyword.py` | BM25 keyword search and rank fusion (hand-written, ~60 lines) |
 | `rerank.py` | rate the top 30 with a chat model, keep the best 6 |
-| `picker/` | Corpus Picker: `guard.py` (private-address check), `robots.py`, `fetch.py` (crawl), `clean.py` (HTML to markdown sections), `staging.py` (SQLite staging, duplicate flags, crawl jobs), `server.py` (the picker's HTTP API and host, token and header checks), `original.py` (makes a stored page safe to show in the frame) |
+| `picker/` | Corpus Picker: `guard.py` (private-address check), `robots.py`, `fetch.py` (crawl), `clean.py` (HTML to markdown sections), `staging.py` (SQLite staging, duplicate flags, crawl jobs), `tags.py` (the tag lists, the approval rule, site presets), `server.py` (the picker's HTTP API and host, token and header checks), `original.py` (makes a stored page safe to show in the frame) |
 | `ingest.py` | PDFs to index |
 | `ask.py` | retrieve, build the prompt, stream the answer |
 | `server.py` | HTTP API for the web app, serves the PDFs and the built app |
 | `evals/questions.toml` | the test set |
 | `evals.py`, `scoring.py` | run the test set, score search and answers |
 | `web/src/` | React app: `App.tsx` page, `api.ts` stream reader, `Sources.tsx` source cards |
-| `web/src/picker/` | Corpus Picker page (`picker.html`): `PickerApp.tsx` views, `CrawlView.tsx`, `PagesView.tsx`, `Preview.tsx`, `api.ts` (checked replies) |
+| `picker_presets.toml` | Corpus Picker: tag defaults per site (host, topics, license, safety tags) |
+| `web/src/picker/` | Corpus Picker page (`picker.html`): `PickerApp.tsx` views, `CrawlView.tsx`, `PagesView.tsx`, `Preview.tsx`, `TagsEditor.tsx` (the tag form), `ConfirmUnknownLicense.tsx`, `api.ts` (checked replies) |
 | `scripts/start-picker.ps1` | build the web app if needed, then run `rag picker` |
 
 ## Add a document
