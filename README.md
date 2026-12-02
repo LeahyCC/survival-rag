@@ -142,15 +142,15 @@ To work on the frontend with hot reload, run `uv run rag serve` and `npm --prefi
 
 ## Corpus Picker (in progress)
 
-Goal: crawl a site, preview the cleaned text, tick what to keep, tag it, then export only the approved pages to a corpus folder. Steps 1 (the fetcher) and 2 (the cleaner) exist so far. Step 1:
+Goal: crawl a site, preview the cleaned text, tick what to keep, tag it, then export only the approved pages to a corpus folder. Steps 1 (the fetcher), 2 (the cleaner) and 3 (staging) exist so far. Step 1:
 
 ```powershell
 uv run rag picker-crawl https://www.ready.gov/drought --max-pages 5 --save-dir $env:TEMP\crawl-out
 ```
 
-`--save-dir` points outside the repo on purpose, so crawled pages never end up in Git. Start from the site's real host (`https://www.ready.gov`, not `https://ready.gov`): a redirect to another host is skipped.
+Each page is cleaned and staged in a database (step 3, below). `--save-dir` also writes each page's HTML to a folder, which step 2 reads; it points outside the repo on purpose, so crawled pages never end up in Git. Start from the site's real host (`https://www.ready.gov`, not `https://ready.gov`): a redirect to another host is skipped.
 
-It prints one line per URL (status and size, or why it was skipped) and saves each page's HTML. It stays on one host, obeys robots.txt (including `*` and `$` rules), waits 1 to 2 seconds between requests, and refuses private and local addresses. If the site answers 403, 429 or 503, or serves a challenge page, the whole crawl stops and says so. It never retries or works around a block.
+It prints one line per URL (status and size, or why it was skipped). It stays on one host, obeys robots.txt (including `*` and `$` rules), waits 1 to 2 seconds between requests, and refuses private and local addresses. If the site answers 403, 429 or 503, or serves a challenge page, the whole crawl stops and says so. It never retries or works around a block.
 
 Step 2 turns a saved page into clean markdown and sections (one per h2, or h3 if the page has no h2):
 
@@ -159,6 +159,18 @@ uv run rag picker-clean $env:TEMP\crawl-out\001-www.ready.gov_drought.html --url
 ```
 
 It prints the title, each section's heading with its line count, then the full markdown. Menus, headers, footers, sidebars, ads, cookie banners, share widgets and "related content" blocks are removed. Headings, lists, tables, links, bold and italic stay. The output has no HTML: scripts, frames, forms and event handlers are dropped, and only http, https and mailto links survive. It is `clean.py`, built on selectolax and markdownify (trafilatura dropped headings on our test pages).
+
+Step 3 is staging: a SQLite database that holds every crawled page (raw HTML, cleaned markdown and sections) until you approve it. `rag picker-crawl` fills it. A page already staged is never requested again, even on a later run, so repeat crawls are free and polite.
+
+```powershell
+uv run rag picker-list                      # id, status, duplicate flags, title and URL, then counts by status
+uv run rag picker-list --status staged --search drought
+```
+
+- **Where:** `picker.db` in `M:\AI\Bots\survival-rag\staging`. Set `RAG_PICKER_STAGING_DIR` to move the folder, for example if `M:` changes.
+- **Duplicates:** a page or section with the same text as an earlier one (spacing aside) is flagged `dup of <id>`. A page that shares about 90% of another page's words is flagged `near <id>` with its score. Flags only mark them; nothing is deleted.
+- **Re-crawling:** a page whose text did not change keeps its status. If the text changed, it goes back to `staged`, because what you approved is no longer what is stored.
+- **Undo:** delete `picker.db` (and the `-wal` and `-shm` files beside it). Nothing else is touched.
 
 ## Where things live
 
@@ -173,7 +185,7 @@ It prints the title, each section's heading with its line count, then the full m
 | `store.py` | save vectors, search in vector, keyword or hybrid mode |
 | `keyword.py` | BM25 keyword search and rank fusion (hand-written, ~60 lines) |
 | `rerank.py` | rate the top 30 with a chat model, keep the best 6 |
-| `picker/` | Corpus Picker: `guard.py` (private-address check), `robots.py`, `fetch.py` (crawl), `clean.py` (HTML to markdown sections) |
+| `picker/` | Corpus Picker: `guard.py` (private-address check), `robots.py`, `fetch.py` (crawl), `clean.py` (HTML to markdown sections), `staging.py` (SQLite staging, duplicate flags, crawl jobs) |
 | `ingest.py` | PDFs to index |
 | `ask.py` | retrieve, build the prompt, stream the answer |
 | `server.py` | HTTP API for the web app, serves the PDFs and the built app |
