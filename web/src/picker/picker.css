@@ -1,0 +1,318 @@
+/* The Corpus Picker. Loads after ../index.css and uses its colour variables, so light and dark both work. */
+
+main.picker {
+  max-width: 80rem;
+  font-size: 0.9rem;
+  line-height: 1.5;
+}
+
+.picker h2 {
+  margin: 1.25rem 0 0.5rem;
+  font-size: 1.3rem;
+}
+
+.picker h3 {
+  margin: 1rem 0 0.4rem;
+  font-size: 1.05rem;
+}
+
+.picker-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.5rem 2rem;
+}
+
+.picker-head nav {
+  display: flex;
+  gap: 1rem;
+}
+
+.picker a {
+  color: var(--accent);
+}
+
+.picker-head a[aria-current='page'] {
+  color: var(--text);
+  font-weight: 700;
+  text-decoration: none;
+  border-bottom: 3px solid var(--accent);
+}
+
+.picker button {
+  padding: 0.4rem 0.9rem;
+  color: var(--text);
+  background: var(--surface);
+  border: 1px solid var(--border);
+}
+
+.picker button:hover:not(:disabled) {
+  border-color: var(--accent);
+}
+
+.picker button.primary {
+  color: var(--accent-text);
+  background: var(--accent);
+  border-color: var(--accent);
+  font-weight: 600;
+}
+
+.picker button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.picker input[type='url'],
+.picker input[type='number'],
+.picker input[type='search'],
+.picker select {
+  padding: 0.4rem 0.6rem;
+  font: inherit;
+  color: inherit;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 0.4rem;
+}
+
+.picker input[type='checkbox'] {
+  width: 1.1rem;
+  height: 1.1rem;
+  accent-color: var(--accent);
+  vertical-align: middle;
+}
+
+.hint {
+  color: var(--muted);
+}
+
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: 0.2rem;
+  color: var(--muted);
+  font-size: 0.85rem;
+}
+
+.field.wide {
+  flex: 1 1 20rem;
+}
+
+.field input[type='number'] {
+  width: 7rem;
+}
+
+.check {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+}
+
+.crawl-form,
+.toolbar,
+.bulk,
+.pager,
+.preview-bar,
+.section-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 0.75rem 1rem;
+}
+
+.toolbar form {
+  display: flex;
+  align-items: flex-end;
+  gap: 0.5rem;
+}
+
+.toolbar,
+.bulk {
+  margin-bottom: 0.75rem;
+}
+
+.bulk,
+.pager,
+.preview-bar,
+.section-bar {
+  align-items: center;
+}
+
+.counts {
+  display: flex;
+  gap: 1.5rem;
+  font-weight: 600;
+}
+
+.job {
+  margin-top: 1.5rem;
+}
+
+.block-warning {
+  padding: 0.75rem 1rem;
+  color: var(--warn-text);
+  background: var(--warn-bg);
+  border: 2px solid var(--error);
+  border-radius: 0.5rem;
+}
+
+.block-warning ul {
+  margin: 0.5rem 0 0;
+  padding-left: 1.25rem;
+  overflow-wrap: anywhere;
+}
+
+.events {
+  max-height: 24rem;
+  margin: 0.75rem 0;
+  padding: 0.5rem 1rem;
+  overflow-y: auto;
+  list-style: none;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 0.5rem;
+}
+
+.event {
+  overflow-wrap: anywhere;
+}
+
+.event-kind {
+  display: inline-block;
+  min-width: 4.5rem;
+  font-weight: 600;
+}
+
+.event.skipped .event-kind {
+  color: var(--muted);
+}
+
+.event.blocked .event-kind {
+  color: var(--error);
+}
+
+.event-reason {
+  color: var(--muted);
+}
+
+.table-wrap {
+  overflow-x: auto;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 0.5rem;
+}
+
+.picker table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.picker th,
+.picker td {
+  padding: 0.4rem 0.75rem;
+  text-align: left;
+  vertical-align: top;
+  border-bottom: 1px solid var(--border);
+}
+
+.picker th {
+  color: var(--muted);
+  font-size: 0.8rem;
+  text-transform: uppercase;
+}
+
+.picker tr:last-child td {
+  border-bottom: none;
+}
+
+.url {
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+
+.dup,
+.flag {
+  color: var(--warn-text);
+}
+
+.flag {
+  padding: 0 0.4rem;
+  background: var(--warn-bg);
+  border-radius: 0.25rem;
+}
+
+.status {
+  padding: 0 0.5rem;
+  border: 1px solid var(--border);
+  border-radius: 0.75rem;
+  font-size: 0.8rem;
+}
+
+.status.approved {
+  color: var(--accent-text);
+  background: var(--accent);
+  border-color: var(--accent);
+}
+
+.status.rejected {
+  color: var(--error);
+  border-color: var(--error);
+}
+
+.pager {
+  margin-top: 0.75rem;
+  color: var(--muted);
+}
+
+.preview-bar {
+  margin: 0.75rem 0;
+  padding: 0.5rem 1rem;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 0.5rem;
+}
+
+.preview-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 1.5rem;
+  align-items: start;
+}
+
+@media (max-width: 60rem) {
+  .preview-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.section {
+  margin-bottom: 0.75rem;
+  padding: 0.5rem 1rem;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 0.5rem;
+}
+
+.section-bar {
+  padding-bottom: 0.4rem;
+  border-bottom: 1px solid var(--border);
+}
+
+.markdown {
+  overflow-wrap: anywhere;
+}
+
+.markdown table {
+  font-size: 0.85rem;
+}
+
+.original iframe {
+  position: sticky;
+  top: 1rem;
+  width: 100%;
+  height: 80vh;
+  /* White on purpose: the stored page was written for a light background, so in dark mode it would be
+     dark text on dark. The frame is a picture of the site, not part of our theme. */
+  background: #ffffff;
+  border: 1px solid var(--border);
+  border-radius: 0.5rem;
+}

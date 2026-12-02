@@ -142,7 +142,7 @@ To work on the frontend with hot reload, run `uv run rag serve` and `npm --prefi
 
 ## Corpus Picker (in progress)
 
-Goal: crawl a site, preview the cleaned text, tick what to keep, tag it, then export only the approved pages to a corpus folder. Steps 1 (the fetcher), 2 (the cleaner) and 3 (staging) exist so far. Step 1:
+Goal: crawl a site, preview the cleaned text, tick what to keep, tag it, then export only the approved pages to a corpus folder. Steps 1 (the fetcher), 2 (the cleaner), 3 (staging) and 4 (the web page) exist so far. Tags (step 5) and export (step 6) do not. The quickest way in is step 4, below; steps 1 to 3 are the command line pieces under it. Step 1:
 
 ```powershell
 uv run rag picker-crawl https://www.ready.gov/drought --max-pages 5 --save-dir $env:TEMP\crawl-out
@@ -172,6 +172,27 @@ uv run rag picker-list --status staged --search drought
 - **Re-crawling:** a page whose text did not change keeps its status. If the text changed, it goes back to `staged`, because what you approved is no longer what is stored.
 - **Undo:** delete `picker.db` (and the `-wal` and `-shm` files beside it). Nothing else is touched.
 
+Step 4 is the web page: crawl a site, read the cleaned text beside the original, and tick what to keep.
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File scripts\start-picker.ps1
+```
+
+Then open http://127.0.0.1:8001. The script builds `web/` the first time (delete `web/dist` to rebuild), then runs `uv run rag picker`.
+
+```
+ Crawl: URL, page limit (1 to 500), depth limit (0 to 5)  ->  live list: fetched, skipped, blocked
+ Pages: search, status filter, duplicates only, tick rows, Approve / Reject / Back to staged
+ Preview: cleaned text (tick a section or the whole page)  |  original page (stored copy, no scripts)
+```
+
+- **Where:** the same `picker.db` as steps 1 to 3 (see above), so the command line and the page see the same pages. Nothing else is written.
+- **One crawl at a time.** A second one answers "already running". A block (403, 429, 503 or a challenge page) ends the crawl and shows in red. Do not retry it.
+- **Ticks:** ticking a page sets all its sections. Ticking one section changes only that section, and the page's own status stays as it was. Export (step 6) will read the section ticks.
+- **Safe by default:** it listens on 127.0.0.1 only (`--port` to change it; 8000 is `rag serve`). Every request must name `127.0.0.1` or `localhost` as its host, and every change needs a token that is new at each start, so another website cannot drive it. The original page is the stored copy with scripts, frames and off-page links stripped, shown in a sandboxed frame that cannot load anything. Scraped text is never shown as HTML.
+- **Undo:** approvals are rows in `picker.db`, so "Back to staged" undoes them. To undo everything, stop the page and delete `picker.db` (and its `-wal` and `-shm` files).
+- **Working on it:** run `uv run rag picker` and `npm --prefix web run dev`, then open http://localhost:5173/picker.html. The Vite dev server passes `/picker/api` to port 8001.
+
 ## Where things live
 
 | File | Job |
@@ -185,13 +206,15 @@ uv run rag picker-list --status staged --search drought
 | `store.py` | save vectors, search in vector, keyword or hybrid mode |
 | `keyword.py` | BM25 keyword search and rank fusion (hand-written, ~60 lines) |
 | `rerank.py` | rate the top 30 with a chat model, keep the best 6 |
-| `picker/` | Corpus Picker: `guard.py` (private-address check), `robots.py`, `fetch.py` (crawl), `clean.py` (HTML to markdown sections), `staging.py` (SQLite staging, duplicate flags, crawl jobs) |
+| `picker/` | Corpus Picker: `guard.py` (private-address check), `robots.py`, `fetch.py` (crawl), `clean.py` (HTML to markdown sections), `staging.py` (SQLite staging, duplicate flags, crawl jobs), `server.py` (the picker's HTTP API and host, token and header checks), `original.py` (makes a stored page safe to show in the frame) |
 | `ingest.py` | PDFs to index |
 | `ask.py` | retrieve, build the prompt, stream the answer |
 | `server.py` | HTTP API for the web app, serves the PDFs and the built app |
 | `evals/questions.toml` | the test set |
 | `evals.py`, `scoring.py` | run the test set, score search and answers |
 | `web/src/` | React app: `App.tsx` page, `api.ts` stream reader, `Sources.tsx` source cards |
+| `web/src/picker/` | Corpus Picker page (`picker.html`): `PickerApp.tsx` views, `CrawlView.tsx`, `PagesView.tsx`, `Preview.tsx`, `api.ts` (checked replies) |
+| `scripts/start-picker.ps1` | build the web app if needed, then run `rag picker` |
 
 ## Add a document
 

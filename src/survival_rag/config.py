@@ -115,3 +115,20 @@ PICKER_STAGING_DIR = Path(os.environ.get("RAG_PICKER_STAGING_DIR", r"M:\AI\Bots\
 # edit in a hundred words: the same page with a new date, counter or banner line. Lower and pages
 # that only share a topic and boilerplate start to match. A starting point, not tuned on real crawls.
 PICKER_NEAR_DUPLICATE_THRESHOLD = 0.9
+
+# --- Corpus Picker web UI (`rag picker`) ---
+# Port 8000 is `rag serve`, so the picker takes the next one.
+PICKER_PORT = 8001
+
+# Limits on what the web form may ask a crawl to do. The crawler waits 1 to 2 seconds between requests,
+# so 500 pages is already about 15 minutes of someone else's server; a typo like 50000 would be hours
+# of load and a staging database full of pages nobody will read. Depth 5 reaches almost every page of
+# a small site, and each further level multiplies the pages found, which only widens the crawl to
+# unrelated parts of the site. Raise them here on purpose, not by accident in a form field.
+PICKER_MAX_PAGES_LIMIT = 500
+PICKER_MAX_DEPTH_LIMIT = 5
+
+# The pages table shows this many rows at a time. The cap stops a single request from loading the
+# whole staging table (and "select all" from then touching thousands of rows) by accident.
+PICKER_PAGE_SIZE = 50
+PICKER_PAGE_SIZE_MAX = 200
