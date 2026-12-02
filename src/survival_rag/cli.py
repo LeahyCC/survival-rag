@@ -1,10 +1,11 @@
-"""Command line: rag fetch | ingest | search | ask | picker-crawl | picker-clean."""
+"""Command line: rag fetch | ingest | search | ask | picker-crawl | picker-clean | picker-list."""
 
 import argparse
 import io
 import re
 import sys
 from pathlib import Path
+from typing import cast
 from urllib.parse import urlsplit
 
 from survival_rag import ask, config
@@ -41,15 +42,19 @@ def main() -> None:
     serve = commands.add_parser("serve", help="run the web app and API")
     serve.add_argument("--port", type=int, default=8000)
 
-    crawl = commands.add_parser("picker-crawl", help="crawl one site politely and list the pages (Corpus Picker, step 1)")
+    crawl = commands.add_parser("picker-crawl", help="crawl one site politely and stage the pages (Corpus Picker, steps 1 and 3)")
     crawl.add_argument("url")
     crawl.add_argument("--max-pages", type=int, default=config.PICKER_MAX_PAGES)
     crawl.add_argument("--max-depth", type=int, default=config.PICKER_MAX_DEPTH)
-    crawl.add_argument("--save-dir", type=Path, help="write each page's HTML into this folder")
+    crawl.add_argument("--save-dir", type=Path, help="also write each page's HTML into this folder")
 
     clean = commands.add_parser("picker-clean", help="clean one saved HTML page to markdown and show its sections (Corpus Picker, step 2)")
     clean.add_argument("file", type=Path)
     clean.add_argument("--url", default="", help="the page's address, used to make relative links absolute")
+
+    listing = commands.add_parser("picker-list", help="list the staged pages and counts by status (Corpus Picker, step 3)")
+    listing.add_argument("--status", choices=("staged", "approved", "rejected"))
+    listing.add_argument("--search", help="only pages whose title, URL or text contains this")
 
     args = parser.parse_args()
     if args.command == "fetch":
@@ -84,6 +89,8 @@ def main() -> None:
         _picker_crawl(args.url, args.max_pages, args.max_depth, args.save_dir)
     elif args.command == "picker-clean":
         _picker_clean(args.file, args.url)
+    elif args.command == "picker-list":
+        _picker_list(args.status, args.search)
 
 
 def _search(question: str, k: int) -> None:
@@ -113,16 +120,18 @@ def _answer_one(index: Index, question: str) -> None:
 
 
 def _picker_crawl(url: str, max_pages: int, max_depth: int, save_dir: Path | None) -> None:
-    from survival_rag.picker.fetch import Blocked, CrawlEvent, FetchedPage, Fetcher, Skipped
+    from survival_rag.picker.fetch import Blocked, CrawlEvent, FetchedPage, Skipped
+    from survival_rag.picker.staging import DB_NAME, Staging, run_crawl_job
 
     if save_dir:
         save_dir.mkdir(parents=True, exist_ok=True)
     saved = 0
 
-    def show(event: CrawlEvent) -> None:
+    def show(event: CrawlEvent, from_staging: bool) -> None:
         nonlocal saved
         if isinstance(event, FetchedPage):
-            print(f"{event.status}  {event.size:>9,} B  {event.final_url}")
+            origin = "STAGED " if from_staging else ""  # already in the database, so no request was made
+            print(f"{origin}{event.status}  {event.size:>9,} B  {event.final_url}")
             if save_dir:
                 saved += 1
                 # The URL decides the file name, so keep only safe characters; the counter keeps names unique.
@@ -133,11 +142,34 @@ def _picker_crawl(url: str, max_pages: int, max_depth: int, save_dir: Path | Non
         elif isinstance(event, Blocked):
             print(f"BLOCKED  {event.status or '-'}  {event.reason}  {event.url}")
 
-    with Fetcher() as fetcher:
-        result = fetcher.crawl(url, max_pages=max_pages, max_depth=max_depth, progress=show)
-    print(f"{len(result.pages)} pages, {len(result.skipped)} skipped, {len(result.blocked)} blocked")
-    if result.blocked:
+    staging = Staging(config.PICKER_STAGING_DIR / DB_NAME)
+    job_id = run_crawl_job(staging, url, max_pages, max_depth, progress=show)
+    job = staging.job(job_id)
+    assert job is not None  # we just made it
+    kinds = [e.kind for e in job.events]
+    requested = sum(1 for e in job.events if e.kind == "fetched" and e.reason == "")
+    print(
+        f"{kinds.count('fetched')} pages ({requested} requested, {kinds.count('fetched') - requested} already staged), "
+        f"{kinds.count('skipped')} skipped, {kinds.count('blocked')} blocked"
+    )
+    print(f"Job {job.id} {job.status}" + (f": {job.message}" if job.message else ""))
+    if job.status in ("blocked", "failed"):
         raise SystemExit(1)
+
+
+def _picker_list(status: str | None, search: str | None) -> None:
+    from survival_rag.picker.staging import DB_NAME, Staging, Status
+
+    staging = Staging(config.PICKER_STAGING_DIR / DB_NAME)
+    for page in staging.list_pages(status=cast(Status | None, status), search=search, limit=None):
+        flags = []
+        if page.duplicate_of is not None:
+            flags.append(f"dup of {page.duplicate_of}")
+        if page.near_duplicate_of is not None:
+            flags.append(f"near {page.near_duplicate_of} ({page.near_duplicate_score:.2f})")
+        print(f"{page.id:>4}  {page.status:<8}  {', '.join(flags) or '-':<18}  {page.title}  {page.url}")
+    counts = staging.counts()
+    print(", ".join(f"{name} {count}" for name, count in counts.items()))
 
 
 def _picker_clean(file: Path, url: str) -> None:

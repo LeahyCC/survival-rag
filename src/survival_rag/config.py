@@ -103,3 +103,15 @@ PICKER_TIMEOUT_SECONDS = 30.0
 # Defaults for `rag picker-crawl`.
 PICKER_MAX_PAGES = 25
 PICKER_MAX_DEPTH = 2
+
+# The Corpus Picker staging database (`picker.db`) lives in this folder: crawled pages, their cleaned
+# text and the approve/reject marks. It sits on the bulk drive, not in the Git folder, so scraped text
+# never ends up in a commit. Drive letters have moved before, so override with RAG_PICKER_STAGING_DIR
+# if M: changes. Deleting picker.db undoes staging completely; nothing else reads it yet.
+PICKER_STAGING_DIR = Path(os.environ.get("RAG_PICKER_STAGING_DIR", r"M:\AI\Bots\survival-rag\staging"))
+
+# Two staged pages count as near duplicates when their 5-word shingles overlap this much (Jaccard).
+# One changed word spoils 5 of a page's shingles, so on a 100 word page 0.9 still allows about one
+# edit in a hundred words: the same page with a new date, counter or banner line. Lower and pages
+# that only share a topic and boilerplate start to match. A starting point, not tuned on real crawls.
+PICKER_NEAR_DUPLICATE_THRESHOLD = 0.9
