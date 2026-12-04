@@ -116,8 +116,6 @@ id = "can-ground-beef"
 question = "How long do I pressure can ground beef in quart jars?"
 expect = [
     "usda-canning-5-meat-fish.pdf:6",
-    "survivorlibrary/canning/usda-utah-can-guide-05.pdf:3",
-    "survivorlibrary/canning/usda-utah-can-guide-05.pdf:4",
 ]
 must_contain = [["90 min", "90 minutes", "90-min"]]
 
@@ -258,7 +256,6 @@ question = "I'm canning ground venison in pints with a dial-gauge canner at 5,00
 # TIME TABLE FOR GAME MEATS IN A DIAL-GAUGE CANNER", no bone and ground, pints 75 min, above 4000 ft 13.
 expect = [
     "usda-canning-5-meat-fish.pdf:6",
-    "survivorlibrary/canning/usda-utah-can-guide-05.pdf:3",
     "survivorlibrary/canning/preserving_game_meats.pdf:4",
 ]
 must_contain = [["75 min", "75 minutes"], ["13 lb", "13 lbs", "13 pounds", "13 psi"]]
@@ -270,7 +267,6 @@ question = "Canning beef broth in quarts with a weighted-gauge canner at 2,500 f
 expect = [
     "usda-canning-5-meat-fish.pdf:7",
     "survivorlibrary/canning/canning-meat-wild-game-poultry-fish-safely-.pdf:21",
-    "survivorlibrary/canning/usda-utah-can-guide-05.pdf:5",
 ]
 must_contain = [["25 min", "25 minutes"], ["15 lb", "15 lbs", "15 pounds", "15 psi"]]
 
@@ -357,7 +353,6 @@ level = "hard"
 question = "We're heating our snow shelter with a stove. What visible sign shows carbon monoxide poisoning?"
 expect = [
     "fm-21-76-army-survival.pdf:153",
-    "survivorlibrary/survival_individual/cold-weather-survival.pdf:13",
     "survivorlibrary/medical_courses_us_army/wound_care.pdf:47",
     "survivorlibrary/survival_individual/usmc-winter-survival-course.pdf:137",
     "survivorlibrary/survival_individual/usmc-summer-survival-course.pdf:141",

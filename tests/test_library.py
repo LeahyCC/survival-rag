@@ -4,7 +4,7 @@ from pathlib import Path
 import httpx
 
 from survival_rag import config, library
-from survival_rag.library import book_title, book_year, category_slugs, extract_pdfs, find_zip_url
+from survival_rag.library import book_title, book_year, category_slugs, extract_pdfs, find_zip_url, year_from_copyright
 
 
 def test_find_zip_url_handles_the_unquoted_link():
@@ -67,3 +67,16 @@ def test_a_dropped_download_is_retried_and_finishes(tmp_path: Path, monkeypatch)
     assert len(calls) == 2
     assert (tmp_path / "pdfs" / "canning" / ".done").exists()
     assert (tmp_path / "pdfs" / "canning" / "book-1917.pdf").exists()
+
+
+def test_year_from_copyright_takes_the_latest_year_of_the_edition():
+    # Real lines from library books (2026-12-03).
+    assert year_from_copyright("Copyright (c) 1996, 1997, 1998. Alan T. Hagan") == 1998
+    assert year_from_copyright("Charles Scribner's Sons 1916\nCOPYRIGHT, 1914, BY CHARLES SCRIBNER'S SONS") == 1914
+    assert year_from_copyright("Copyright © 2009, 1999 by Carol Ann Rinzler") == 2009
+
+
+def test_year_from_copyright_ignores_other_years():
+    assert year_from_copyright("First described in 1600. Printed [3/30/2002 12:39:12 PM]") is None
+    # "copyrighted" is not a copyright notice; here it was followed by "First printing May 1987".
+    assert year_from_copyright('along with the copyrighted material."\nFirst printing May 1987') is None

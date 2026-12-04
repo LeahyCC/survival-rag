@@ -40,13 +40,15 @@ The output files are rebuilt every run. Only embedding (the slow part) is skippe
 - every entry in `sources.toml` (files in `data/raw/`)
 - every PDF in a finished Survivor Library category (`.done` present) whose name is in `CORE_LIBRARY_CATEGORIES`, or in `RAG_LIBRARY_CATEGORIES` if set (`all` = every category)
 
-Each one becomes a **source** with an id (`fema-are-you-ready.pdf`, or `survivorlibrary/canning/<file>.pdf`), a title and a year. The id is what citations and `/pdf/` links use.
+Each one becomes a **source** with an id (`fema-are-you-ready.pdf`, or `survivorlibrary/canning/<file>.pdf`), a title and a year. A library book's year comes from its file name. If the name has none, ingest takes the latest copyright year from its first 8 pages (26 of 228 undated books have one). The id is what citations and `/pdf/` links use.
 
 ## The steps
 
 ### 1. Extract
 
 PyMuPDF `page.get_text()`, one string per page. Tables come out as flat text, one cell per line.
+
+If no page has text (a scan), ingest uses the text `rag ocr` saved in `data/index/ocr/` instead. With nothing saved, the book is skipped. OCR text is rougher: stray letters from the page margins, and the odd misread word.
 
 ### 2. Clean (`cleaning.py`)
 
@@ -111,12 +113,12 @@ Pages are not saved either. When the server loads the index it groups chunks by 
 ## Limits
 
 - **Memory.** All vectors load into RAM: 4 KB per chunk. 400,000 chunks is about 1.6 GB. The whole library (~5 million chunks) would be 20 GB, which needs a vector database (LanceDB is the likely pick) instead of one numpy file.
-- **Scans with no text.** Skipped. OCR would add them back.
+- **Scans with no text.** Skipped until `rag ocr` reads them. Run it after adding books, before ingest. It only reads books it hasn't read before.
 - **Tables.** Flattened, so a row can split across lines and the model can misread it. See "Tables" in the README's next lessons.
 - **Watch for crowding.** More books means more near-matches for every question. A 1917 canning book can outrank the 2015 USDA guide. The reranker and the "newest source wins" prompt rule help. Check with `rag eval --search-only` after every big addition.
-- **Twins.** A mirror can hold an older copy of a book you already have. Both get indexed, take two result slots with the same text, and the copy has no year, so "newest wins" can't choose. Survivor Library had 4: FM 21-76 and three parts of the USDA canning guide. They are in `LIBRARY_SKIP` (`config.py`).
+- **Twins.** A mirror can hold an older copy of a book you already have. Both get indexed, take two result slots with the same text, and the copy has no year, so "newest wins" can't choose. Survivor Library had 6: FM 21-76 and its cold weather chapter, and four parts of the USDA canning guide. They are in `LIBRARY_SKIP` (`config.py`).
 
-  To find twins after a big addition: split every chunk into runs of 8 words, then for each new book count how many of its runs also appear in a curated source. Real twins scored 30-38%. Everything else scored under 25%, and almost all under 5%.
+  After a big addition, run `uv run rag ingest` and then `uv run rag twins`. It lists the books that share the most 8-word runs with an official guide. Real twins share 30 to 94%, everything else under 10%. Add any flagged book to `LIBRARY_SKIP` and ingest again.
 
 | Index | Search score | MRR | Answers |
 |---|---|---|---|

@@ -171,6 +171,21 @@ def book_year(file_name: str) -> int | None:
     return int(match.group(1)) if match else None
 
 
+# "Copyright © 1996, 1997, 1998", "COPYRIGHT, 1914, BY", "(c) 1986": the mark, a few non-digits,
+# then a run of years. Other years on the first pages are noise: books cite history ("1600"),
+# and scans carry download stamps ("3/30/2002" on a 1986 book).
+_COPYRIGHT = re.compile(r"(?:copyright\b|copr\.|©|\(c\))\D{0,40}?((?:(?:1[6-9]|20)\d\d\W{1,3}){0,5}(?:1[6-9]|20)\d\d)\b", re.I)
+_FOUR_DIGITS = re.compile(r"\d{4}")
+
+
+def year_from_copyright(text: str) -> int | None:
+    """The latest copyright year in the text, which is usually the edition being read. Checked by
+    hand on 2026-12-03: it dates 26 of 228 undated library books, each in the right era. One is a
+    little late: Nuclear War Survival Skills (1987) gets 2000, from its web copy's footer."""
+    years = [int(y) for m in _COPYRIGHT.finditer(text) for y in _FOUR_DIGITS.findall(m.group(1))]
+    return max(years) if years else None
+
+
 def book_title(file_name: str) -> str:
     stem = Path(file_name).stem
     stem = _YEAR.sub("", stem + ".").rstrip(".")

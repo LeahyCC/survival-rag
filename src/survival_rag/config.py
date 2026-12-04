@@ -30,12 +30,23 @@ LIBRARY_SKIP = (
     "canning/complete-guide-to-home-canning-nutrition.pdf",  # USDA guide, older edition
     "canning/canning-principles.pdf",  # USDA guide part 1
     "canning/preparing-and-canning-fermented-food-and-pickled-vegetables-.pdf",  # USDA guide part 6
+    # Found by `rag twins` on 2026-12-03:
+    "survival_individual/cold-weather-survival.pdf",  # FM 21-76's cold weather chapter, 94% shared
+    "canning/usda-utah-can-guide-05.pdf",  # USDA guide part 5, older edition, 60% shared
 )
 _library_env = os.environ.get("RAG_LIBRARY_CATEGORIES", "")
 INDEX_LIBRARY_CATEGORIES: tuple[str, ...] | None = (
     None if _library_env == "all"  # None = every downloaded category
     else tuple(c.strip() for c in _library_env.split(",") if c.strip()) or CORE_LIBRARY_CATEGORIES
 )
+
+# OCR for scanned books (`rag ocr`, see ocr.py). Tesseract is a program, installed on C: by winget.
+TESSDATA_DIR = Path(os.environ.get("RAG_TESSDATA_DIR", r"C:\Program Files\Tesseract-OCR\tessdata"))
+# One Tesseract per core, leaving a few for the desktop and Ollama.
+OCR_WORKERS = max(1, (os.cpu_count() or 2) - 4)
+
+# Pages with less text than this are covers, blank pages or full-page images (ingest and OCR).
+MIN_PAGE_CHARS = 80
 
 # Embedding model: turns text into a list of numbers (a "vector").
 # Texts that mean similar things get vectors that point the same way.

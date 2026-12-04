@@ -38,7 +38,7 @@ uv run rag search "how to apply a tourniquet"
 
 `rag search` shows what comes back without the model. If your new pages show up, it worked. Then restart `rag serve`, because it loads the index once.
 
-Before you add it, check that the text can be selected in a PDF viewer. A scan with no text layer gives 0 chunks (ingest prints `no text layer`). That needs OCR first, which we don't have yet.
+Before you add it, check that the text can be selected in a PDF viewer. A scan with no text layer gives 0 chunks (ingest prints `no text layer`). Run `uv run rag ocr` to read it with Tesseract, then ingest again.
 
 ## 2. Mirror a PDF website
 
@@ -91,6 +91,8 @@ To add one for good, add it to `CORE_LIBRARY_CATEGORIES`.
 
 A new mirror needs one more step. `all_sources()` in `sources.py` lists everything ingest reads. Add your site's books there, the way `list_books()` adds Survivor Library's.
 
+Then check for twins: `uv run rag twins` lists books that copy an official guide. See [indexing.md](indexing.md#limits).
+
 ## 3. Web pages: the Corpus Picker
 
 For sites made of HTML pages, not PDFs.
@@ -122,7 +124,7 @@ Remember the warning at the top: exported pages are not indexed yet.
 | A handful of PDFs | Way 1 |
 | A site with hundreds of PDFs | Way 2: copy `library.py` |
 | A site of articles or guides | Way 3, once ingest reads the corpus folder |
-| Scanned books with no text | Nothing yet: needs OCR |
+| Scanned books with no text | `rag ocr`, then `rag ingest` |
 
 ## After adding anything
 

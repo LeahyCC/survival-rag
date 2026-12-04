@@ -71,6 +71,13 @@ Skipped for now: query rewriting and HyDE. In [Wang et al.](https://arxiv.org/ht
 
 ## Phase 2: data quality
 
+**2.1, 2.3 and 2.4 done 2026-12-03. Still 51/51, MRR 0.862.** 2.2 waits for 3.2, as planned.
+
+- **2.3 years:** 228 indexed books had no year in their file name. A copyright line on the first 8 pages dates 26 of them, each checked by hand. Other years on those pages are noise (books cite history, scans carry download dates), so they are ignored. The other 202 stay "year unknown".
+- **2.4 twins:** `rag twins` found 2 twins the first check missed: FM 21-76's cold weather chapter (94% shared) and an older USDA guide part 5 (60%). Both are now in `LIBRARY_SKIP`, and their pages are out of the test.
+- **2.1 OCR:** Tesseract 5.4 through PyMuPDF at 300 dpi, as its own command (`rag ocr`) that saves the text, so ingest never runs it. All 167 scans, 38,925 pages, in 18 minutes on 28 cores. That added 82,843 chunks (328,825 in all). About 4.5% of OCR words are junk, and tables come out scrambled. The scans are mostly 1850 to 1920 books. OCR pages reach 17 of the 51 questions without costing an answer. The test can't show a gain, since no question needs a scan to answer.
+- **Found along the way:** embedding 75,000 chunks at once ran Windows out of ports (Ollama opens a connection per text). `embeddings.py` now waits and retries. A full ingest with nothing to embed takes 9 minutes, all PDF reading: that is 3.1's target.
+
 | Step | Change | Cost |
 |---|---|---|
 | 2.1 | **OCR the 167 scans** (Tesseract through PyMuPDF). Time 5 books first to estimate the rest. | Install Tesseract (a program, so on `C:`). Probably hours of CPU. |
@@ -83,13 +90,13 @@ Skipped for now: query rewriting and HyDE. In [Wang et al.](https://arxiv.org/ht
 | Step | Change | Cost |
 |---|---|---|
 | 3.1 | **Cache page text** per PDF (file hash plus cleaner version), so a rebuild skips PDF reading. Time a rebuild before and after. | Disk: about the size of chunks.jsonl |
-| 3.2 | **Bigger embedding model**, qwen3-embedding 4B: MTEB retrieval 68.5 vs 61.8 for 0.6B ([model card](https://huggingface.co/Qwen/Qwen3-Embedding-0.6B)). Put a title and year header in front of each chunk at the same time, so we only embed once. | Embeds all 246k chunks again: hours. Decide after phase 1. |
+| 3.2 | **Bigger embedding model**, qwen3-embedding 4B: MTEB retrieval 68.5 vs 61.8 for 0.6B ([model card](https://huggingface.co/Qwen/Qwen3-Embedding-0.6B)). Put a title and year header in front of each chunk at the same time, so we only embed once. | Embeds all 329k chunks again: hours. Decide after phase 1. |
 | 3.3 | int8 vectors or LanceDB: not yet. Brute force is exact and takes 40 ms at 250k. Revisit past about 1 to 2 million chunks (int8 is near lossless, 4x smaller: [HF blog](https://huggingface.co/blog/embedding-quantization)). | None now |
 
 ## Decisions needed
 
 1. ~~PyTorch for the reranker (1.2)?~~ Installed and removed 2026-12-03: the reranker never beat the judge.
-2. **Tesseract for OCR (2.1)?** It adds back up to 20% of the books.
+2. ~~Tesseract for OCR (2.1)?~~ Installed 2026-12-03 (5.4.0, winget). All 167 scans are read.
 3. **Re-embed with the 4B model (3.2)?** Hours of GPU time. Decide once phase 1 is scored.
 
 ## Not in this plan

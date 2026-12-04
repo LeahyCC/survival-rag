@@ -11,14 +11,15 @@ import hashlib
 import numpy as np
 import pymupdf
 
-from survival_rag import config, embeddings, store
+from survival_rag import config, embeddings, ocr, store
 from survival_rag.chunking import split_text
 from survival_rag.cleaning import clean_text, find_running_headers, remove_noise_lines
+from survival_rag.library import year_from_copyright
 from survival_rag.sources import Source, all_sources
 
-# Pages with less text than this are covers, blank pages or full-page images.
-MIN_PAGE_CHARS = 80
 CACHE_DIR = config.INDEX_DIR / "cache"
+# The copyright page sits in the first few pages, after the cover and title page.
+YEAR_SEARCH_PAGES = 8
 
 
 def build_index() -> None:
@@ -32,7 +33,7 @@ def build_index() -> None:
             continue
         doc_chunks = chunk_document(source)
         if not doc_chunks:
-            print(f"  [{n}/{len(sources)}]     0 chunks  {source.title}  (no text layer: a scan without OCR?)")
+            print(f"  [{n}/{len(sources)}]     0 chunks  {source.title}  (no text layer: run `rag ocr`, then ingest again)")
             continue
         doc_vectors, fresh = cached_vectors([c.text for c in doc_chunks])
         embedded_docs += fresh
@@ -50,16 +51,21 @@ def build_index() -> None:
 def chunk_document(source: Source) -> list[store.Chunk]:
     with pymupdf.open(source.path) as pdf:
         pages = [clean_text(page.get_text()) for page in pdf]
+    if not any(len(page) >= config.MIN_PAGE_CHARS for page in pages):
+        # A scan with no text layer: use the text `rag ocr` read from the page images, if any.
+        pages = [clean_text(text) for text in ocr.cached_pages(source) or pages]
+    # 228 library books have no year in their file name. A copyright line near the front fixes 26.
+    year = source.year or year_from_copyright("\n".join(pages[:YEAR_SEARCH_PAGES]))
     # Running headers are found per document: each PDF repeats its own.
     headers = find_running_headers(pages)
     chunks = []
     for page_number, raw in enumerate(pages, start=1):
         # Chunks never cross a page, so every citation points at one exact page.
         text = remove_noise_lines(raw, headers)
-        if len(text) < MIN_PAGE_CHARS:
+        if len(text) < config.MIN_PAGE_CHARS:
             continue
         for piece in split_text(text, config.CHUNK_CHARS, config.CHUNK_OVERLAP):
-            chunks.append(store.Chunk(source.file, source.title, page_number, piece, source.year))
+            chunks.append(store.Chunk(source.file, source.title, page_number, piece, year))
     return chunks
 
 

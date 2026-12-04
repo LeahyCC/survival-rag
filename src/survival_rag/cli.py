@@ -1,4 +1,4 @@
-"""Command line: rag fetch | ingest | search | ask | picker-crawl | picker-clean | picker-list | picker | picker-export."""
+"""Command line: rag fetch | ocr | ingest | twins | search | ask | picker-crawl | picker-clean | picker-list | picker | picker-export."""
 
 import argparse
 import io
@@ -27,6 +27,12 @@ def main() -> None:
     library.add_argument("--workers", type=int, default=3, help="downloads at a time (default 3)")
 
     commands.add_parser("ingest", help="chunk and embed every PDF into the index")
+
+    ocr = commands.add_parser("ocr", help="read scanned books with Tesseract and save the text for ingest")
+    ocr.add_argument("--workers", type=int, default=config.OCR_WORKERS, help=f"pages read at once (default {config.OCR_WORKERS})")
+
+    twins = commands.add_parser("twins", help="find library books that copy an official guide (run after ingest)")
+    twins.add_argument("--top", type=int, default=10, help="how many books to list (default 10)")
 
     search = commands.add_parser("search", help="show the chunks a question retrieves (no LLM)")
     search.add_argument("question", nargs="+")
@@ -77,6 +83,14 @@ def main() -> None:
         from survival_rag.ingest import build_index
 
         build_index()
+    elif args.command == "ocr":
+        from survival_rag.ocr import run_ocr
+
+        run_ocr(args.workers)
+    elif args.command == "twins":
+        from survival_rag.twins import report
+
+        report(args.top)
     elif args.command == "search":
         _search(" ".join(args.question), args.k)
     elif args.command == "ask":

@@ -24,8 +24,11 @@ Needs [uv](https://docs.astral.sh/uv/) and [Ollama](https://ollama.com) running.
 ollama pull qwen3-embedding:0.6b
 uv sync
 uv run rag fetch     # download the PDFs listed in sources.toml
+uv run rag ocr       # read scanned books (needs Tesseract, see below)
 uv run rag ingest    # build the index
 ```
+
+Scanned books have no text to read, so `rag ocr` reads the page images with [Tesseract](https://github.com/UB-Mannheim/tesseract/wiki) and saves the text in `data/index/ocr/`. Install it once with `winget install --id UB-Mannheim.TesseractOCR -e`. Skip `rag ocr` and the scans are simply left out.
 
 ## Use
 
@@ -57,7 +60,7 @@ uv run rag fetch-library food canning # just these
 
 **Old books.** Most of the library is from 1850 to 1925. Some of it is unsafe by today's standards (1917 "cold pack" canning, the opium folder). So:
 
-- the year is read from the file name (`war_time_bread-1918.pdf`) and shown on every citation, or "year unknown"
+- the year is read from the file name (`war_time_bread-1918.pdf`), or from a copyright line on the first pages, and shown on every citation, or "year unknown"
 - the model is told to follow the newest source when sources disagree, and never to give pre-1950 food-safety or medical advice as current practice
 - the web app marks pre-1950 sources with an orange year badge
 
@@ -113,6 +116,7 @@ answer  20/22 correct               (was 19)
 | 2026-12-03 | **official guides win the judge's ties** | 45/47 | 0.862 | 51/51 |
 | 2026-12-03 | Qwen3-Reranker, official guides +0.2 (tried, dropped) | 45/47 | 0.823 | 50/51 |
 | 2026-12-03 | each source labeled "current official guide", "old book" or "undated book" (tried, dropped) | 45/47 | 0.737 | 50/51 |
+| 2026-12-03 | copyright years for 26 undated books, 2 more twins skipped, 167 scans read with OCR (+82,843 chunks) | 45/47 | 0.862 | 51/51 |
 
 **A real reranker was faster, not better.** Qwen3-Reranker-4B is trained only to score (question, passage) pairs, and it scores 30 chunks in 0.9 s against the 9B judge's 2.6 s, so a full eval drops from 408 s to 324 s. It put a right page first more often, but answers fell from 51 to 50: for "string beans in pint jars" it ranked a dry beans page first (75 minutes for pints) because that chunk never says "dry". Fetching 100 candidates instead of 30 did not help and cost 2.9 s a question. Showing it the book title made it worse, and so did scoring whole pages. It was kept as an option through steps 1.3 and 1.4, never beat the judge, and was removed on 2026-12-03 with PyTorch.
 
