@@ -26,7 +26,7 @@ BASE = "https://www.survivorlibrary.com"
 INDEX_URL = f"{BASE}/index.php/main-category-index/"
 PAUSE_SECONDS = 1.0  # between page requests
 # The site sends each download at ~0.75 MB/s, so one at a time takes ~3 days for 183 GB.
-# Three at a time (~1 day) was Colin's call on 2026-12-01, weighed against load on a volunteer-run site.
+# Three at a time (~1 day) was chosen on 2026-12-01, weighed against load on a volunteer-run site.
 DOWNLOAD_WORKERS = 3
 CHUNK_BYTES = 1024 * 1024
 RETRIES = 6  # tries per category before it is logged as FAIL

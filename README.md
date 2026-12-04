@@ -18,10 +18,12 @@ Ask survival, preparedness, food and water questions. Answers come from real fie
 
 ## Setup
 
-Needs [uv](https://docs.astral.sh/uv/) and [Ollama](https://ollama.com) running. The chat model is set in `config.py` (default: the local Qwen 27B). Use another for one run with `$env:RAG_CHAT_MODEL = "qwen3.5:9b"`.
+Needs [uv](https://docs.astral.sh/uv/) and [Ollama](https://ollama.com) running. The default chat model, Qwen3.8 27B, is an 18 GB download and was tested on one 32 GB GPU. Use another with `$env:RAG_CHAT_MODEL = "qwen3.5:9b"` (it misreads some tables).
 
 ```powershell
-ollama pull qwen3-embedding:0.6b
+ollama pull qwen3-embedding:0.6b   # turns text into vectors
+ollama pull qwen3.5:9b             # scores search results (the reranker)
+ollama pull qwen3.8:27b-q4_K_M     # writes the answers
 uv sync
 uv run rag fetch     # download the PDFs listed in sources.toml
 uv run rag ocr       # read scanned books (needs Tesseract, see below)
@@ -45,7 +47,7 @@ uv run rag search "snare traps"     # see what gets retrieved, no LLM
 `rag fetch-library` mirrors [survivorlibrary.com](https://www.survivorlibrary.com/index.php/main-category-index/): 170 categories, about 11,500 PDFs, about 183 GB. It downloads one ZIP per category, 3 at a time (`--workers`), keeps the PDFs and deletes the ZIP. A stopped run picks up where it left off.
 
 ```
- M:\AI\Bots\survival-rag\survivorlibrary\    (RAG_LIBRARY_DIR to move it)
+ data\survivorlibrary\    (RAG_LIBRARY_DIR to put it on a bigger drive)
    pdfs\<category>\*.pdf
    pdfs\<category>\.done      finished, skipped next run
    zips\<category>.zip.part   in progress
@@ -204,7 +206,7 @@ uv run rag picker-list                      # id, status, duplicate flags, title
 uv run rag picker-list --status staged --search drought
 ```
 
-- **Where:** `picker.db` in `M:\AI\Bots\survival-rag\staging`. Set `RAG_PICKER_STAGING_DIR` to move the folder, for example if `M:` changes.
+- **Where:** `picker.db` in `data\staging`. Set `RAG_PICKER_STAGING_DIR` to move the folder.
 - **Duplicates:** a page or section with the same text as an earlier one (spacing aside) is flagged `dup of <id>`. A page that shares about 90% of another page's words is flagged `near <id>` with its score. Flags only mark them; nothing is deleted.
 - **Re-crawling:** a page whose text did not change keeps its status. If the text changed, it goes back to `staged`, because what you approved is no longer what is stored.
 - **Undo:** delete `picker.db` (and the `-wal` and `-shm` files beside it). Nothing else is touched.
@@ -278,7 +280,7 @@ The page has the same thing under Export: a per page or per section choice, "Pre
                                   <corpus>/.picker-manifest.json
 ```
 
-- **Where:** `M:\AI\Bots\survival-rag\corpus`. Set `RAG_PICKER_CORPUS_DIR` to move it, for example if `M:` changes. The folder is made only when there is something to write. **`rag ingest` does not read it yet.**
+- **Where:** `data\corpus`. Set `RAG_PICKER_CORPUS_DIR` to move it. The folder is made only when there is something to write. **`rag ingest` does not read it yet.**
 - **What goes in:** only approved sections, and only for pages that still pass the tag rule (a topic and a license). A half approved page exports just its approved sections. A page that fails is skipped and listed, never written.
 - **Per page or per section:** per page is one file holding that page's approved sections in order. Per section is one file for each approved section. Switching between them removes the old files and writes the new ones.
 - **File names:** `<host>/<slug>-<id8>.md` for a page, `<host>/<slug>-<id8>--<position>-<heading>.md` for a section. `slug` is the URL path (a to z, 0 to 9 and hyphens, up to 80 characters) and `id8` is the first 8 characters of the sha256 of the address, so two pages never share a name and a re-crawl with new text keeps the same name. Real examples: `www-ready-gov/drought-40c394f7.md` and `www-ready-gov/drought-40c394f7--1-before-a-drought.md`. Every path is checked to be inside the corpus folder before anything is written.
@@ -357,3 +359,7 @@ More ways in (mirroring a PDF site, web pages) are in [docs/adding-data.md](docs
 ## Sources
 
 All free US government publications: US Army Survival Manual FM 21-76, FEMA *Are You Ready?* (2020), EPA *Emergency Disinfection of Drinking Water*, USDA *Complete Guide to Home Canning* (2015).
+
+## License
+
+The code is under the [Apache License 2.0](LICENSE). The guides and books it indexes are not part of this repo: `rag fetch` and `rag fetch-library` download them from their publishers.

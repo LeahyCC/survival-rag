@@ -341,7 +341,7 @@ def test_hostile_urls_stay_inside_the_corpus_folder_with_safe_names(
     for name in md_files:
         assert re.fullmatch(r"[a-z0-9-]+/[a-z0-9-]+\.md", name), name
         assert all(len(part) <= 140 for part in name.split("/"))
-        # The real corpus folder (M:\AI\Bots\survival-rag\corpus\) is 35 characters; Windows stops at 260.
+        # Leave room for a corpus folder path of 35 characters; Windows stops at 260.
         assert 35 + len(name) < 260 - 20
     assert set(written) == set(md_files) | {INDEX_NAME, MANIFEST_NAME}
 

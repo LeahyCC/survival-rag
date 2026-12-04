@@ -6,7 +6,7 @@
 $ErrorActionPreference = 'Stop'
 
 # The repo is the folder above scripts\. Found from this file's own location, so the script works from any
-# current folder and on any drive letter (drive letters have moved on this PC before).
+# current folder and on any drive letter.
 $repo = Split-Path -Parent $PSScriptRoot
 $web = Join-Path $repo 'web'
 

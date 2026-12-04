@@ -130,7 +130,7 @@ The search score only credits the curated page a test names, so a right page fro
 
 ## Next: the corpus folder
 
-The Corpus Picker writes approved web pages to `M:\AI\Bots\survival-rag\corpus\<host>\*.md`, each with front matter (`source_url`, `title`, `license`, `topic`, `safety_tags`, `content_hash`). Ingest doesn't read them yet. To add them:
+The Corpus Picker writes approved web pages to `data\corpus\<host>\*.md`, each with front matter (`source_url`, `title`, `license`, `topic`, `safety_tags`, `content_hash`). Ingest doesn't read them yet. To add them:
 
 1. In `all_sources()`, add one source per `.md` file listed in `corpus/index.jsonl`. Id: the path relative to the corpus folder. Title: `title`. Year: none. `date_fetched` is when we crawled the page, not when it was written, so it must not count as "newer" in the prompt rule.
 2. In ingest, read markdown instead of PDF pages. Strip the front matter. Use each `##` section where a PDF would use a page, so a citation points at a section.

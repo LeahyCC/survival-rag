@@ -5,13 +5,13 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 SOURCES_FILE = ROOT / "sources.toml"
-RAW_DIR = ROOT / "data" / "raw"  # downloaded PDFs
-INDEX_DIR = ROOT / "data" / "index"  # chunks + vectors built by `rag ingest`
+DATA_DIR = ROOT / "data"  # everything built or downloaded; Git ignores it
+RAW_DIR = DATA_DIR / "raw"  # downloaded PDFs
+INDEX_DIR = DATA_DIR / "index"  # chunks + vectors built by `rag ingest`
 
 # survivorlibrary.com mirror (~11,500 PDFs, ~183 GB), filled by `rag fetch-library`.
-# It lives on the bulk drive, not in the Git folder (see the drive layout notes).
-# Drive letters have moved before, so override with RAG_LIBRARY_DIR if M: changes.
-LIBRARY_DIR = Path(os.environ.get("RAG_LIBRARY_DIR", r"M:\AI\Bots\survival-rag\survivorlibrary"))
+# Set RAG_LIBRARY_DIR to keep it on a bigger drive.
+LIBRARY_DIR = Path(os.environ.get("RAG_LIBRARY_DIR", DATA_DIR / "survivorlibrary"))
 
 # Which downloaded library categories `rag ingest` indexes. Everything gets downloaded, but most of
 # the library is not survival (radio magazines, law, architecture), and indexing all ~11,500 books
@@ -40,7 +40,8 @@ INDEX_LIBRARY_CATEGORIES: tuple[str, ...] | None = (
     else tuple(c.strip() for c in _library_env.split(",") if c.strip()) or CORE_LIBRARY_CATEGORIES
 )
 
-# OCR for scanned books (`rag ocr`, see ocr.py). Tesseract is a program, installed on C: by winget.
+# OCR for scanned books (`rag ocr`, see ocr.py). Tesseract is a separate program. The default is
+# where its Windows installer puts the language data; set RAG_TESSDATA_DIR anywhere else.
 TESSDATA_DIR = Path(os.environ.get("RAG_TESSDATA_DIR", r"C:\Program Files\Tesseract-OCR\tessdata"))
 
 # Processes for CPU work: OCR, and reading PDFs in `rag ingest`. One per core, leaving a few for
@@ -57,9 +58,9 @@ EMBED_MODEL = "qwen3-embedding:0.6b"
 
 # Chat model: writes the final answer from the chunks we hand it.
 # The 9B model misread the USDA canning tables (gave the pint time for quarts).
-# The 27B model reads them correctly and still fits on one GPU, so it is the default.
-# Override for one run with the RAG_CHAT_MODEL environment variable.
-CHAT_MODEL = os.environ.get("RAG_CHAT_MODEL", "qwen3.8-27b-official-17gb-ctx64k:q4_K_M")
+# The 27B model reads them correctly and fits on one 32 GB GPU, so it is the default
+# (`ollama pull qwen3.8:27b-q4_K_M`, 18 GB). Set RAG_CHAT_MODEL to use another Ollama model.
+CHAT_MODEL = os.environ.get("RAG_CHAT_MODEL", "qwen3.8:27b-q4_K_M")
 
 # Chunk size in characters (about 4 characters per token, so ~250 tokens).
 # Too big: one chunk covers many topics and its vector gets blurry.
@@ -134,17 +135,16 @@ PICKER_MAX_PAGES = 25
 PICKER_MAX_DEPTH = 2
 
 # The Corpus Picker staging database (`picker.db`) lives in this folder: crawled pages, their cleaned
-# text and the approve/reject marks. It sits on the bulk drive, not in the Git folder, so scraped text
-# never ends up in a commit. Drive letters have moved before, so override with RAG_PICKER_STAGING_DIR
-# if M: changes. Deleting picker.db undoes staging completely; nothing else reads it yet.
-PICKER_STAGING_DIR = Path(os.environ.get("RAG_PICKER_STAGING_DIR", r"M:\AI\Bots\survival-rag\staging"))
+# text and the approve/reject marks. It sits in data/, which Git ignores, so scraped text never ends up
+# in a commit. Set RAG_PICKER_STAGING_DIR to move it. Deleting picker.db undoes staging completely;
+# nothing else reads it yet.
+PICKER_STAGING_DIR = Path(os.environ.get("RAG_PICKER_STAGING_DIR", DATA_DIR / "staging"))
 
 # The corpus folder: the approved pages the picker exports, as markdown files with front matter. It
-# sits on the bulk drive, outside Git, like the staging folder, so exported text never ends up in a
-# commit. Drive letters have moved before, so override with RAG_PICKER_CORPUS_DIR if M: changes. Only
-# picker/export.py uses this: crawling and staging never touch the corpus. `rag ingest` does not read it
-# yet. Deleting this folder and picker.db undoes everything.
-PICKER_CORPUS_DIR = Path(os.environ.get("RAG_PICKER_CORPUS_DIR", r"M:\AI\Bots\survival-rag\corpus"))
+# sits in data/ like the staging folder, so exported text never ends up in a commit. Set
+# RAG_PICKER_CORPUS_DIR to move it. Only picker/export.py uses this: crawling and staging never touch
+# the corpus. `rag ingest` does not read it yet. Deleting this folder and picker.db undoes everything.
+PICKER_CORPUS_DIR = Path(os.environ.get("RAG_PICKER_CORPUS_DIR", DATA_DIR / "corpus"))
 
 # Per-site tag defaults for the picker (host, topics, license, safety tags), a TOML file at the repo root
 # like sources.toml. Read by picker/tags.py when a page is staged for the first time.

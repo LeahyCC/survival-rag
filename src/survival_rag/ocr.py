@@ -1,7 +1,7 @@
 """OCR for scanned books (`rag ocr`), saved once so `rag ingest` never has to run it.
 
 167 of the indexed library PDFs are photos of pages with no text layer, so ingest found 0 chunks
-in them. Tesseract reads them through PyMuPDF. Measured 2026-12-03 on pancakes: 0.3 to 0.7 s a
+in them. Tesseract reads them through PyMuPDF. Measured 2026-12-03: 0.3 to 0.7 s a
 page on one core, 38,925 pages in all.
 
 The text goes to data/index/ocr/, one JSON list of page texts per book. Ingest uses it for any
