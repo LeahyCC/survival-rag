@@ -51,9 +51,10 @@ def find_running_headers(pages: list[str]) -> set[str]:
 
 def remove_noise_lines(page: str, running_headers: set[str]) -> str:
     """Drop running headers and contents-style lines from one page."""
+    # Most books have no running headers. Skip the per-line key then: it was a fifth of ingest time.
     kept = [
         line
         for line in page.splitlines()
-        if line_key(line) not in running_headers and not _DOT_LEADER.search(line)
+        if not (running_headers and line_key(line) in running_headers) and not _DOT_LEADER.search(line)
     ]
     return re.sub(r"\n{3,}", "\n\n", "\n".join(kept)).strip()

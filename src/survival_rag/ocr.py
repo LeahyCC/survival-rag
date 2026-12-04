@@ -57,7 +57,7 @@ def _read_pages(path: Path, start: int, stop: int) -> list[str]:
         ]
 
 
-def run_ocr(workers: int = config.OCR_WORKERS) -> None:
+def run_ocr(workers: int = config.WORKERS) -> None:
     if not (config.TESSDATA_DIR / f"{OCR_LANGUAGE}.traineddata").exists():
         raise SystemExit(f"Tesseract language data not found in {config.TESSDATA_DIR}. Install Tesseract or set RAG_TESSDATA_DIR.")
     sources = [s for s in all_sources() if s.path.exists()]

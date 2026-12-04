@@ -66,3 +66,28 @@ def test_a_book_with_text_ignores_any_ocr_text(tmp_path: Path, monkeypatch):
     ocr.cache_path(book).write_text(json.dumps(["something else entirely, read by OCR from the page image"]), encoding="utf-8")
     assert ocr.has_text_layer(book.path)
     assert "one full minute" in ingest.chunk_document(book)[0].text
+
+
+def test_build_index_reads_books_in_parallel_and_keeps_their_order(tmp_path: Path, monkeypatch):
+    from survival_rag import store
+    from survival_rag.sources import Source
+
+    words = ["Boil", "Filter", "Store", "Purify"]
+    sources = [
+        Source(f"book{i}.pdf", f"Book {i}", _pdf(tmp_path / f"book{i}.pdf", [f"{w} water in a clean covered pot for one full minute, then let it cool before drinking."]))
+        for i, w in enumerate(words)
+    ]
+    missing = Source("gone.pdf", "Gone", tmp_path / "gone.pdf")
+    monkeypatch.setattr(ingest, "all_sources", lambda: [*sources[:2], missing, *sources[2:]])
+    monkeypatch.setattr(ingest, "CACHE_DIR", tmp_path / "cache")
+    monkeypatch.setattr(embeddings, "embed_documents", lambda texts: np.ones((len(texts), 4), dtype=np.float32))
+    monkeypatch.setattr(ingest.config, "INDEX_DIR", tmp_path)
+    monkeypatch.setattr(store, "CHUNKS_FILE", tmp_path / "chunks.jsonl")
+    monkeypatch.setattr(store, "VECTORS_FILE", tmp_path / "vectors.npy")
+
+    ingest.build_index(workers=2)
+
+    saved = [json.loads(line) for line in (tmp_path / "chunks.jsonl").read_text(encoding="utf-8").splitlines()]
+    assert [c["source_file"] for c in saved] == [s.file for s in sources]
+    assert [c["text"].split()[0] for c in saved] == words
+    assert np.load(tmp_path / "vectors.npy").shape == (4, 4)

@@ -7,6 +7,7 @@ texts, so the old cache files simply stop matching; delete the cache folder to r
 """
 
 import hashlib
+from concurrent.futures import ProcessPoolExecutor
 
 import numpy as np
 import pymupdf
@@ -22,25 +23,29 @@ CACHE_DIR = config.INDEX_DIR / "cache"
 YEAR_SEARCH_PAGES = 8
 
 
-def build_index() -> None:
+def build_index(workers: int = config.WORKERS) -> None:
     sources = all_sources()
+    for source in sources:
+        if not source.path.exists():
+            print(f"  missing {source.file} (run `rag fetch`)")
+    sources = [s for s in sources if s.path.exists()]
     chunks: list[store.Chunk] = []
     vectors: list[np.ndarray] = []
     embedded_docs = 0
-    for n, source in enumerate(sources, start=1):
-        if not source.path.exists():
-            print(f"  missing {source.file} (run `rag fetch`)")
-            continue
-        doc_chunks = chunk_document(source)
-        if not doc_chunks:
-            print(f"  [{n}/{len(sources)}]     0 chunks  {source.title}  (no text layer: run `rag ocr`, then ingest again)")
-            continue
-        doc_vectors, fresh = cached_vectors([c.text for c in doc_chunks])
-        embedded_docs += fresh
-        chunks.extend(doc_chunks)
-        vectors.append(doc_vectors)
-        note = "embedded" if fresh else "cached"
-        print(f"  [{n}/{len(sources)}] {len(doc_chunks):5} chunks  {source.title}  ({note})", flush=True)
+    # Reading PDFs was 90% of a rebuild with nothing new to embed (178 of 196 s on 813 books,
+    # measured 2026-12-04), all on one core. Worker processes now read and chunk the books while
+    # this one embeds them. pool.map hands results back in order, so chunks.jsonl comes out the same.
+    with ProcessPoolExecutor(workers) as pool:
+        for n, (source, doc_chunks) in enumerate(zip(sources, pool.map(chunk_document, sources)), start=1):
+            if not doc_chunks:
+                print(f"  [{n}/{len(sources)}]     0 chunks  {source.title}  (no text layer: run `rag ocr`, then ingest again)")
+                continue
+            doc_vectors, fresh = cached_vectors([c.text for c in doc_chunks])
+            embedded_docs += fresh
+            chunks.extend(doc_chunks)
+            vectors.append(doc_vectors)
+            note = "embedded" if fresh else "cached"
+            print(f"  [{n}/{len(sources)}] {len(doc_chunks):5} chunks  {source.title}  ({note})", flush=True)
 
     if not chunks:
         raise SystemExit("Nothing to index. Run `rag fetch` first.")

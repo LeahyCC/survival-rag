@@ -29,7 +29,7 @@ def main() -> None:
     commands.add_parser("ingest", help="chunk and embed every PDF into the index")
 
     ocr = commands.add_parser("ocr", help="read scanned books with Tesseract and save the text for ingest")
-    ocr.add_argument("--workers", type=int, default=config.OCR_WORKERS, help=f"pages read at once (default {config.OCR_WORKERS})")
+    ocr.add_argument("--workers", type=int, default=config.WORKERS, help=f"pages read at once (default {config.WORKERS})")
 
     twins = commands.add_parser("twins", help="find library books that copy an official guide (run after ingest)")
     twins.add_argument("--top", type=int, default=10, help="how many books to list (default 10)")

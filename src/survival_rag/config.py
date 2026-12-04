@@ -42,8 +42,10 @@ INDEX_LIBRARY_CATEGORIES: tuple[str, ...] | None = (
 
 # OCR for scanned books (`rag ocr`, see ocr.py). Tesseract is a program, installed on C: by winget.
 TESSDATA_DIR = Path(os.environ.get("RAG_TESSDATA_DIR", r"C:\Program Files\Tesseract-OCR\tessdata"))
-# One Tesseract per core, leaving a few for the desktop and Ollama.
-OCR_WORKERS = max(1, (os.cpu_count() or 2) - 4)
+
+# Processes for CPU work: OCR, and reading PDFs in `rag ingest`. One per core, leaving a few for
+# the desktop and Ollama.
+WORKERS = max(1, (os.cpu_count() or 2) - 4)
 
 # Pages with less text than this are covers, blank pages or full-page images (ingest and OCR).
 MIN_PAGE_CHARS = 80

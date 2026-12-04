@@ -28,10 +28,10 @@ Then restart `rag serve`. The server loads the index on the first question and k
 |---|---|
 | Curated PDFs only (11) | about a minute |
 | + 16 core library categories (819 PDFs, 158,000 pages) | hours, first time |
-| Again with nothing changed | minutes: every PDF comes from the cache |
+| Again with nothing changed | about 35 seconds: every PDF comes from the cache |
 | Again after adding a few PDFs | minutes, plus the new PDFs |
 
-The output files are rebuilt every run. Only embedding (the slow part) is skipped for unchanged PDFs.
+The output files are rebuilt every run. Only embedding (the slow part) is skipped for unchanged PDFs. PDFs are read on all cores but one process embeds, in source order, so the output is the same every run.
 
 ## What gets read
 
