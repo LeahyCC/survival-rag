@@ -12,7 +12,7 @@ The index grew from 11 guides to 815 books (246,062 chunks). Answers fell from 4
 Every step is held to the same proof:
 
 - `uv run --no-sync rag eval`: no case that passes today may fail. Report search, MRR, answers and seconds before and after.
-- `uv run --no-sync pytest -q` passes (414 on 2026-12-03).
+- `uv run --no-sync pytest -q` passes (416 on 2026-12-03).
 - A test case changes only when a quoted PDF page backs the change.
 
 ## What the evidence shows
@@ -52,6 +52,8 @@ Later: score answers with an LLM judge against a reference answer (the RAGAS ide
 
 ## Phase 1: search (one change at a time)
 
+**1.4 done 2026-12-03: official guides win ties.** A tie-break, not a boost: with the judge's whole-number scores, a sources.toml guide goes ahead of a library book on equal scores (`rerank.py`). Answers 51/51, MRR 0.737 to 0.862, flood's page 6th to 2nd, library questions unchanged. The MRR gain is inflated: most original questions were written from the guides. The tier label in each source header ("current official guide", "old book", "undated book") scored 50/51, so it was dropped. Qwen with a guide boost scored 49/51 (+0.1) and 50/51 (+0.2): it fixed string beans but lost green beans. **Phase 1 ends here, and the Qwen reranker never beat the judge, so it and PyTorch were removed the same day.**
+
 **1.3 done 2026-12-03: no change.** Pages were already sent best first. Replaying saved reranker scores: 6 pages 51/51, 4 pages 49/51, 10 pages 50/51, a judge cutoff at 6 of 10 50/51, a Qwen cutoff at 0.5 49/51, best page last 50/51, best at both ends 50/51. A cutoff can't work while the reranker scores flood's right page 5 of 10 (0.09 with Qwen). The 10-page and reordered runs lost only the fragile 1,200 m boiling case, so they are no better rather than proven worse. The Qwen reranker's continuous scores were the reason to keep it for 1.3, and they didn't help, so 1.4 is now its only remaining reason.
 
 **1.2 done 2026-12-03: not adopted, kept as an option.** Qwen3-Reranker-4B (transformers, not sentence-transformers: the model card's own code, one less layer) scored 50/51 at both 30 and 100 candidates, against 51/51 for the 9B judge. It is 3 times faster at 30 (0.9 s vs 2.6 s a question). The case it loses is string beans: it ranks a dry beans chunk first. 100 candidates got green beans' page into the pool but not into the top 6, and cost 2.9 s. Scoring whole pages or adding the book title did not help. Two things learned: Ollama puts the answer model on GPU 1, so the reranker runs on GPU 0 (sharing GPU 1 slowed answers from 4.5 s to 6 s), and pooling had missed 6 right pages worded differently, now added. Keep it for 1.3 and 1.4: a cutoff needs its 0 to 1 scores, and source tiers may fix string beans. Decide after 1.4 whether to switch or delete it and PyTorch.
@@ -86,7 +88,7 @@ Skipped for now: query rewriting and HyDE. In [Wang et al.](https://arxiv.org/ht
 
 ## Decisions needed
 
-1. ~~PyTorch for the reranker (1.2)?~~ Installed 2026-12-03 (torch 2.15 cu134, transformers 5.25). Whether it stays is decided after 1.4.
+1. ~~PyTorch for the reranker (1.2)?~~ Installed and removed 2026-12-03: the reranker never beat the judge.
 2. **Tesseract for OCR (2.1)?** It adds back up to 20% of the books.
 3. **Re-embed with the 4B model (3.2)?** Hours of GPU time. Decide once phase 1 is scored.
 

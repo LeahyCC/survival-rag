@@ -82,12 +82,7 @@ PAGE_MAX_CHARS = 6000
 # Turn off for one run with RAG_RERANK=0 to compare.
 RERANK = os.environ.get("RAG_RERANK", "1") != "0"
 RERANK_CANDIDATES = int(os.environ.get("RAG_RERANK_CANDIDATES", "30"))
-# A Hugging Face id (has a "/") runs a real reranker with PyTorch. An Ollama name ("qwen3.5:9b")
-# runs the older LLM judge. See rerank.py.
-RERANK_MODEL = os.environ.get("RAG_RERANK_MODEL", "qwen3.5:9b")
-# GPU 0, the one that also runs the desktop. Ollama puts the answer model on GPU 1, and sharing that
-# card slowed every answer by about 1.5 s (measured 2026-12-03: 6.0 s vs 4.5 s).
-RERANK_DEVICE = os.environ.get("RAG_RERANK_DEVICE", "cuda:0")
+RERANK_MODEL = os.environ.get("RAG_RERANK_MODEL", "qwen3.5:9b")  # an Ollama chat model, see rerank.py
 
 # Qwen3-Embedding is trained to see an instruction before a *query*, but not before documents.
 # Leaving this off still works, just a little worse. See the model card.

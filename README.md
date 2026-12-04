@@ -20,8 +20,6 @@ Ask survival, preparedness, food and water questions. Answers come from real fie
 
 Needs [uv](https://docs.astral.sh/uv/) and [Ollama](https://ollama.com) running. The chat model is set in `config.py` (default: the local Qwen 27B). Use another for one run with `$env:RAG_CHAT_MODEL = "qwen3.5:9b"`.
 
-`uv sync` also installs PyTorch with CUDA (about 2 GB) for the optional Qwen3 reranker. Its model (8 GB) downloads to the Hugging Face cache the first time it's used.
-
 ```powershell
 ollama pull qwen3-embedding:0.6b
 uv sync
@@ -105,15 +103,20 @@ answer  20/22 correct               (was 19)
 | 2026-12-02 | **rerank chunks, answer from their whole pages** | 45/47 | 0.727 | 50/51 |
 | 2026-12-02 | same, rescored: boil case accepts "3-minute" | 45/47 | 0.727 | 51/51 |
 | 2026-12-03 | same, rescored: 6 more right pages, "do not state" counts as refusing | 45/47 | 0.729 | 51/51 |
-| 2026-12-03 | Qwen3-Reranker-4B scores 30 chunks instead of the 9B judge (tried, kept as an option) | 44/47 | 0.738 | 50/51 |
+| 2026-12-03 | Qwen3-Reranker-4B scores 30 chunks instead of the 9B judge (tried, removed) | 44/47 | 0.738 | 50/51 |
 | 2026-12-03 | same, 100 chunks | 44/47 | 0.739 | 50/51 |
 | 2026-12-03 | 9B judge, 4 pages instead of 6 (tried, dropped) | 43/47 | 0.729 | 49/51 |
 | 2026-12-03 | 9B judge, 10 pages (tried, dropped) | 45/47 | 0.737 | 50/51 |
 | 2026-12-03 | 9B judge, drop pages scored under 6 of 10 (tried, dropped) | 44/47 | 0.733 | 50/51 |
 | 2026-12-03 | Qwen3-Reranker, drop pages scored under 0.5 (tried, dropped) | 43/47 | 0.734 | 49/51 |
 | 2026-12-03 | 9B judge, best page last, or best at both ends (tried, dropped) | 45/47 | 0.737 | 50/51 |
+| 2026-12-03 | **official guides win the judge's ties** | 45/47 | 0.862 | 51/51 |
+| 2026-12-03 | Qwen3-Reranker, official guides +0.2 (tried, dropped) | 45/47 | 0.823 | 50/51 |
+| 2026-12-03 | each source labeled "current official guide", "old book" or "undated book" (tried, dropped) | 45/47 | 0.737 | 50/51 |
 
-**A real reranker was faster, not better.** Qwen3-Reranker-4B is trained only to score (question, passage) pairs, and it scores 30 chunks in 0.9 s against the 9B judge's 2.6 s, so a full eval drops from 408 s to 324 s. It put a right page first more often, but answers fell from 51 to 50: for "string beans in pint jars" it ranked a dry beans page first (75 minutes for pints) because that chunk never says "dry". Fetching 100 candidates instead of 30 did not help and cost 2.9 s a question. Showing it the book title made it worse, and so did scoring whole pages. Use it for one run with `$env:RAG_RERANK_MODEL = "Qwen/Qwen3-Reranker-4B"`.
+**A real reranker was faster, not better.** Qwen3-Reranker-4B is trained only to score (question, passage) pairs, and it scores 30 chunks in 0.9 s against the 9B judge's 2.6 s, so a full eval drops from 408 s to 324 s. It put a right page first more often, but answers fell from 51 to 50: for "string beans in pint jars" it ranked a dry beans page first (75 minutes for pints) because that chunk never says "dry". Fetching 100 candidates instead of 30 did not help and cost 2.9 s a question. Showing it the book title made it worse, and so did scoring whole pages. It was kept as an option through steps 1.3 and 1.4, never beat the judge, and was removed on 2026-12-03 with PyTorch.
+
+**Official guides win ties.** The judge gives whole numbers, so six or more passages often tie at 10, and a 1917 canning book could take a slot ahead of USDA. Now an official guide (USDA, EPA, FEMA, the Army manual) goes first on a tie. A library book the judge scored higher still wins. Answers stayed 51/51 and flood's right page moved from 6th to 2nd. Read the MRR jump (0.737 to 0.862) with care: most of the first 40 questions were written from those same guides, so favoring them raises the score almost by itself. The 10 library questions ranked exactly as before. Labeling each source's tier in the prompt didn't help, and boosting the guides didn't save the Qwen reranker either.
 
 **Six pages, best first, no score cutoff is still the best setting.** A cutoff sounds like a way to cut noise, but the reranker is wrong exactly where it matters: flood's right page scored only 5 of 10 with the judge (0.09 with Qwen), so any cutoff throws it away. Four pages lost flood too. Ten pages, and the "lost in the middle" orders (best page last, or best at both ends), each failed the 1,200 m boiling case, which hangs on how the model words two disagreeing sources. That case is fragile, so those three are "no better", not proven worse. These rows replayed the saved reranker scores, so only the page choice changed.
 
@@ -307,7 +310,7 @@ The page has the same thing under Export: a per page or per section choice, "Pre
 | `embeddings.py` | text to vectors through Ollama |
 | `store.py` | save vectors, search in vector, keyword or hybrid mode |
 | `keyword.py` | BM25 keyword search and rank fusion (hand-written, ~60 lines) |
-| `rerank.py` | rate the top 30 with a chat model (or Qwen3-Reranker), keep the best 6 pages |
+| `rerank.py` | rate the top 30 with a chat model, official guides win ties, keep the best 6 pages |
 | `picker/` | Corpus Picker: `guard.py` (private-address check), `robots.py`, `fetch.py` (crawl), `clean.py` (HTML to markdown sections), `staging.py` (SQLite staging, duplicate flags, crawl jobs), `tags.py` (the tag lists, the approval rule, site presets), `export.py` (writes the approved sections to the corpus folder: names, manifest, index), `server.py` (the picker's HTTP API and host, token and header checks), `original.py` (makes a stored page safe to show in the frame) |
 | `ingest.py` | PDFs to index, with a vector cache per PDF in `data/index/cache/` |
 | `docs/` | `adding-data.md` (every way to add data), `indexing.md` (the ingest spec) |

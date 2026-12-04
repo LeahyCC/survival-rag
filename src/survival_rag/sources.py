@@ -19,6 +19,14 @@ class Source:
     year: int | None = None  # publication year, shown on citations so old advice is visible
 
 
+LIBRARY_PREFIX = "survivorlibrary/"
+
+
+def is_official_guide(file: str) -> bool:
+    """True for the modern government guides in sources.toml, False for survivorlibrary books."""
+    return not file.startswith(LIBRARY_PREFIX)
+
+
 def load_sources() -> list[Source]:
     """The curated documents in sources.toml (modern government guides)."""
     data = tomllib.loads(config.SOURCES_FILE.read_text(encoding="utf-8"))
@@ -31,7 +39,7 @@ def load_sources() -> list[Source]:
 def all_sources(categories: tuple[str, ...] | None = config.INDEX_LIBRARY_CATEGORIES) -> list[Source]:
     """sources.toml plus the finished library categories chosen for indexing (None = all of them)."""
     library = [
-        Source(f"survivorlibrary/{book.category}/{book.path.name}", book.title, book.path, year=book.year)
+        Source(f"{LIBRARY_PREFIX}{book.category}/{book.path.name}", book.title, book.path, year=book.year)
         for book in list_books()
         if (categories is None or book.category in categories)
         and f"{book.category}/{book.path.name}" not in config.LIBRARY_SKIP
