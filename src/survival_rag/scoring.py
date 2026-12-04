@@ -27,6 +27,9 @@ REFUSAL_PHRASES = (
     "do not answer",
     "does not answer",
     "don't answer",
+    "do not state",  # "The provided sources do not explicitly state the shelf life" (2026-12-03)
+    "does not state",
+    "don't state",
 )
 
 
@@ -51,7 +54,9 @@ def _contains(text: str, phrase: str) -> bool:
 
 
 def is_refusal(answer: str) -> bool:
-    text = normalize(answer)
+    # Drop one "-ly" word after "not", so "do not specifically mention" counts as "do not mention".
+    # Real miss: the freeze-dried case refused that way and was scored as answering.
+    text = re.sub(r"(\bnot|n't) \w+ly ", r"\1 ", normalize(answer))
     return any(phrase in text for phrase in REFUSAL_PHRASES)
 
 

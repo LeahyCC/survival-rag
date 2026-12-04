@@ -1,5 +1,6 @@
 from survival_rag.evals import load_cases
 from survival_rag.scoring import first_hit_rank, is_refusal, missing_facts
+from survival_rag.library import list_books
 from survival_rag.sources import load_sources
 from survival_rag.store import Chunk, Hit
 
@@ -31,6 +32,13 @@ def test_is_refusal_handles_curly_apostrophes():
     assert not is_refusal("Use a .308 rifle.")
 
 
+def test_is_refusal_allows_an_adverb_after_not():
+    assert is_refusal('The provided sources do not specifically mention "freeze-dried" food.')
+    assert is_refusal("They don't directly answer that.")
+    assert not is_refusal("Boil it for one minute. This is not merely a suggestion.")
+    assert is_refusal("The provided sources do not explicitly state the shelf life for freeze-dried food.")
+
+
 def test_first_hit_rank():
     hits = [hit("a.pdf", 3), hit("b.pdf", 9), hit("a.pdf", 1)]
     assert first_hit_rank(hits, ["a.pdf:1", "b.pdf:9"]) == 2
@@ -39,10 +47,15 @@ def test_first_hit_rank():
 
 def test_every_case_points_at_a_real_source():
     files = {s.file for s in load_sources()}
+    # Library books are checked only where the mirror is downloaded (it lives outside the repo).
+    books = {f"survivorlibrary/{b.category}/{b.path.name}" for b in list_books()}
     for case in load_cases():
         for target in case.expect:
             file, page = target.rsplit(":", 1)
-            assert file in files, f"{case.id}: unknown file {file}"
+            if file.startswith("survivorlibrary/"):
+                assert not books or file in books, f"{case.id}: unknown library book {file}"
+            else:
+                assert file in files, f"{case.id}: unknown file {file}"
             assert int(page) >= 1
         assert case.refuse or case.must_contain, f"{case.id}: nothing to check in the answer"
 

@@ -1,5 +1,13 @@
-from survival_rag.rerank import order_by_scores, parse_score
+from survival_rag.rerank import format_pair, order_by_scores, parse_score
 from survival_rag.store import Chunk, Hit
+
+
+def test_format_pair_follows_the_model_card_layout():
+    text = format_pair("How long to boil water?", "Boil for 1 minute.")
+    assert text.startswith("<|im_start|>system\nJudge whether the Document")
+    assert "\n<Query>: How long to boil water?\n<Document>: Boil for 1 minute.<|im_end|>" in text
+    # The model reads its yes/no answer right after an empty thinking block.
+    assert text.endswith("<|im_start|>assistant\n<think>\n\n</think>\n\n")
 
 
 def hit(page: int) -> Hit:

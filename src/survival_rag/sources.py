@@ -33,7 +33,8 @@ def all_sources(categories: tuple[str, ...] | None = config.INDEX_LIBRARY_CATEGO
     library = [
         Source(f"survivorlibrary/{book.category}/{book.path.name}", book.title, book.path, year=book.year)
         for book in list_books()
-        if categories is None or book.category in categories
+        if (categories is None or book.category in categories)
+        and f"{book.category}/{book.path.name}" not in config.LIBRARY_SKIP
     ]
     return load_sources() + library
 

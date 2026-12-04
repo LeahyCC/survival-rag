@@ -22,6 +22,15 @@ CORE_LIBRARY_CATEGORIES = (
     "mushrooms", "medical_emergency", "medical_courses_us_army", "nbc", "sanitation", "soap",
     "poultry", "livestock_rabbits_and_cavies", "cheese_and_butter",
 )  # fmt: skip
+# Library books that are older editions of a curated source. Indexed, they took 2 of the 6 result
+# slots with the same text and no year, so the "newest source wins" rule couldn't pick the curated
+# one. Found by shared 8-word runs: 30-38% of each book's text appears in sources.toml documents.
+LIBRARY_SKIP = (
+    "survival_individual/fm_21-76-us-army-survival-manual.pdf",  # FM 21-76
+    "canning/complete-guide-to-home-canning-nutrition.pdf",  # USDA guide, older edition
+    "canning/canning-principles.pdf",  # USDA guide part 1
+    "canning/preparing-and-canning-fermented-food-and-pickled-vegetables-.pdf",  # USDA guide part 6
+)
 _library_env = os.environ.get("RAG_LIBRARY_CATEGORIES", "")
 INDEX_LIBRARY_CATEGORIES: tuple[str, ...] | None = (
     None if _library_env == "all"  # None = every downloaded category
@@ -62,11 +71,23 @@ SEARCH_MODE = os.environ.get("RAG_SEARCH", "vector")
 # In hybrid mode, how many top results from each search go into the merge.
 HYBRID_CANDIDATES = 30
 
-# Rerank: fetch RERANK_CANDIDATES chunks, have RERANK_MODEL rate each one, keep the best TOP_K.
+# Search and the reranker work on chunks, but the answer model gets whole pages (each page once).
+# Why: a chunk can end just before the answer. FEMA's "six inches of moving water" closes a chunk
+# about insurance, so search found the next chunk on the page and the model never saw the line.
+# Pages are 1,600 characters at the median and under 5,000 for 99% of them. The 265 longer pages
+# are cut to the chunks around the one search found.
+PAGE_MAX_CHARS = 6000
+
+# Rerank: fetch RERANK_CANDIDATES chunks, have RERANK_MODEL rate each one, keep the best TOP_K pages.
 # Turn off for one run with RAG_RERANK=0 to compare.
 RERANK = os.environ.get("RAG_RERANK", "1") != "0"
-RERANK_CANDIDATES = 30
+RERANK_CANDIDATES = int(os.environ.get("RAG_RERANK_CANDIDATES", "30"))
+# A Hugging Face id (has a "/") runs a real reranker with PyTorch. An Ollama name ("qwen3.5:9b")
+# runs the older LLM judge. See rerank.py.
 RERANK_MODEL = os.environ.get("RAG_RERANK_MODEL", "qwen3.5:9b")
+# GPU 0, the one that also runs the desktop. Ollama puts the answer model on GPU 1, and sharing that
+# card slowed every answer by about 1.5 s (measured 2026-12-03: 6.0 s vs 4.5 s).
+RERANK_DEVICE = os.environ.get("RAG_RERANK_DEVICE", "cuda:0")
 
 # Qwen3-Embedding is trained to see an instruction before a *query*, but not before documents.
 # Leaving this off still works, just a little worse. See the model card.

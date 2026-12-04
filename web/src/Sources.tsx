@@ -44,7 +44,7 @@ export function Sources({ sources, showText }: Props) {
             </span>
             <span
               className="source-score"
-              title="How close this chunk's meaning is to your question (1.0 = same)"
+              title="How close the best-matching part of this page is to your question (1.0 = same)"
             >
               match {source.score.toFixed(2)}
             </span>

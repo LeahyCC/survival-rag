@@ -25,10 +25,12 @@ Rules:
 def retrieve(index: Index, question: str, k: int = config.TOP_K) -> list[Hit]:
     query_vector = embeddings.embed_query(question)
     if not config.RERANK:
-        return index.search(question, query_vector, k)
-    # Search wide, then let the reranker pick the best k.
+        return index.search_pages(question, query_vector, k)
+    # Search wide and rerank chunks, then hand the model the best k *pages* (see PAGE_MAX_CHARS).
+    # The reranker sees chunks, not pages: the 9B judge scored the FEMA generator chunk 10 but its
+    # whole 3,100-character page 5, because the rest of the page is about other hazards.
     candidates = index.search(question, query_vector, config.RERANK_CANDIDATES)
-    return rerank(question, candidates, k)
+    return index.as_pages(rerank(question, candidates, len(candidates)), k)
 
 
 def build_prompt(question: str, hits: list[Hit]) -> str:
@@ -52,7 +54,10 @@ def answer(question: str, hits: list[Hit]) -> Iterator[str]:
         ],
         stream=True,
         think=False,  # skip the model's hidden reasoning pass: faster, and the sources do the work
-        options={"num_ctx": 8192},  # room for TOP_K chunks plus the answer
+        # temperature 0: the same sources give the same answer. The model's default (1) made two
+        # identical eval runs score 34/40 and 32/40, which hides whether a change helped.
+        # num_ctx: TOP_K pages of up to PAGE_MAX_CHARS (about 1,500 tokens each) plus the answer.
+        options={"num_ctx": 16384, "temperature": 0},
     )
     for part in stream:
         yield part.message.content or ""

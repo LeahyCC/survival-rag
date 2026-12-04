@@ -223,6 +223,9 @@ button {
   white-space: pre-wrap;
   font-size: 0.9rem;
   color: var(--muted);
+  /* A source is a whole page now (up to 6,000 characters), so scroll instead of growing the list. */
+  max-height: 16rem;
+  overflow-y: auto;
 }
 
 .visually-hidden {

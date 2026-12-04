@@ -9,6 +9,10 @@
 # "25 min" does not match "25 minutes", so list both. See scoring.py.
 #
 # Every fact here was checked against the PDF page it points to.
+# `expect` lists every page known to state the fact, not just the first one found. Library pages
+# were added on 2026-12-02 by pooling: take the top 100 search results, keep pages containing every
+# must_contain item, then read each one. Pages giving a different answer (a 1917 canning time, bleach
+# per canteen instead of per gallon) were left out on purpose.
 # Some questions use everyday words on purpose ("green beans", "ground beef")
 # because people ask that way, even though the USDA guide says "snap beans" and "ground meat".
 
@@ -17,7 +21,14 @@
 [[case]]
 id = "water-boil"
 question = "How long should I boil water to make it safe to drink?"
-expect = ["epa-emergency-water-disinfection.pdf:1"]
+expect = [
+    "epa-emergency-water-disinfection.pdf:1",
+    "fm-21-76-army-survival.pdf:61",
+    "survivorlibrary/survival_individual/wilderness-medicine-course.pdf:152",
+    "survivorlibrary/survival_individual/nuclear-war-survival-skills.pdf:116",
+    "survivorlibrary/survival_individual/ranger-handbook.pdf:217",
+    "survivorlibrary/sanitation/fm_21-10_military_sanitation_1945.pdf:43",
+]
 must_contain = [["one minute", "1 minute"]]
 
 [[case]]
@@ -35,13 +46,24 @@ must_contain = [["6 drops", "six drops"]]
 [[case]]
 id = "water-bleach-wait"
 question = "After adding bleach to water, how long do I wait before drinking it?"
-expect = ["epa-emergency-water-disinfection.pdf:1"]
+expect = [
+    "epa-emergency-water-disinfection.pdf:1",
+    "survivorlibrary/survival_individual/nuclear-war-survival-skills.pdf:116",
+    "survivorlibrary/medical_courses_us_army/introduction_to_military_preventive_medicine.pdf:110",
+    "survivorlibrary/canning/food-storage-cooking-school-use-it-or-lose-it.pdf:54",
+    "survivorlibrary/survival_individual/survival-wilderness-survival.pdf:7",
+]
 must_contain = [["30 minutes", "thirty minutes"]]
 
 [[case]]
 id = "water-iodine-canteen"
 question = "How many drops of 2% tincture of iodine do I put in a canteen of clear water?"
-expect = ["fm-21-76-army-survival.pdf:61"]
+expect = [
+    "fm-21-76-army-survival.pdf:61",
+    "epa-emergency-water-disinfection.pdf:2",
+    "survivorlibrary/survival_individual/nuclear-war-survival-skills.pdf:116",
+    "survivorlibrary/survival_individual/adventurer-woodstravel-module.pdf:103",
+]
 must_contain = [["5 drops", "five drops"]]
 
 # --- Canning ---
@@ -55,7 +77,11 @@ must_contain = [["25 min", "25 minutes", "25-min"]]
 [[case]]
 id = "can-snap-beans-weighted"
 question = "What pressure do I use for snap beans in a weighted-gauge canner at 3,000 feet?"
-expect = ["usda-canning-4-vegetables.pdf:9"]
+expect = [
+    "usda-canning-4-vegetables.pdf:9",
+    "survivorlibrary/canning/canning.pdf:17",
+    "survivorlibrary/canning/canning.pdf:19",
+]
 must_contain = [["15 lb", "15 lbs", "15 pounds", "15 psi"]]
 
 [[case]]
@@ -67,25 +93,44 @@ must_contain = [["1-inch", "1 inch", "one inch"]]
 [[case]]
 id = "can-low-acid-temp"
 question = "What temperature do low-acid foods need to reach when canning to kill botulism?"
-expect = ["usda-canning-1-principles.pdf:8"]
+expect = [
+    "usda-canning-1-principles.pdf:8",
+    "survivorlibrary/canning/canning.pdf:6",
+    "survivorlibrary/canning/canning.pdf:17",
+    "survivorlibrary/canning/food-storage-for-survival.pdf:50",
+]
 must_contain = [["240"]]
 
 [[case]]
 id = "can-tomato-acid"
 question = "How much lemon juice do I add per quart when canning tomatoes?"
-expect = ["usda-canning-3-tomatoes.pdf:5"]
+expect = [
+    "usda-canning-3-tomatoes.pdf:5",
+    "survivorlibrary/canning/canning.pdf:12",
+    "survivorlibrary/canning/canning.pdf:13",
+]
 must_contain = [["2 tablespoons", "two tablespoons", "2 tbsp"]]
 
 [[case]]
 id = "can-ground-beef"
 question = "How long do I pressure can ground beef in quart jars?"
-expect = ["usda-canning-5-meat-fish.pdf:6"]
+expect = [
+    "usda-canning-5-meat-fish.pdf:6",
+    "survivorlibrary/canning/usda-utah-can-guide-05.pdf:3",
+    "survivorlibrary/canning/usda-utah-can-guide-05.pdf:4",
+]
 must_contain = [["90 min", "90 minutes", "90-min"]]
 
 [[case]]
 id = "can-vinegar-acidity"
 question = "What acidity should vinegar be for canning?"
-expect = ["usda-canning-3-tomatoes.pdf:5", "usda-canning-3-tomatoes.pdf:19", "usda-canning-1-principles.pdf:14"]
+expect = [
+    "usda-canning-3-tomatoes.pdf:5",
+    "usda-canning-3-tomatoes.pdf:19",
+    "usda-canning-1-principles.pdf:14",
+    "usda-canning-1-principles.pdf:28",
+    "survivorlibrary/canning/canning.pdf:29",
+]
 must_contain = [["5 percent", "5%"]]
 
 # --- Fire, shelter, signals ---
@@ -93,13 +138,27 @@ must_contain = [["5 percent", "5%"]]
 [[case]]
 id = "fire-triangle"
 question = "What are the three things a fire needs to burn?"
-expect = ["fm-21-76-army-survival.pdf:63"]
+expect = [
+    "fm-21-76-army-survival.pdf:63",
+    "survivorlibrary/survival_individual/cold-weather-survival-2005.pdf:9",
+    "survivorlibrary/survival_individual/fm_21-76-1_survival-evasion-recovery.pdf:65",
+    "survivorlibrary/survival_individual/survival-evasion-and-recovery.pdf:65",
+    "survivorlibrary/survival_individual/national-defense-defence-nationale.pdf:73",
+    "survivorlibrary/survival_individual/national-defense-defence-nationale.pdf:79",
+    "survivorlibrary/survival_individual/aid-to-survival.pdf:30",
+]
 must_contain = [["air", "oxygen"], ["heat"], ["fuel"]]
 
 [[case]]
 id = "signal-fires-night"
 question = "How do I signal for rescue at night using fire?"
-expect = ["fm-21-76-army-survival.pdf:201"]
+expect = [
+    "fm-21-76-army-survival.pdf:201",
+    "survivorlibrary/survival_individual/national-defense-defence-nationale.pdf:118",
+    "survivorlibrary/survival_individual/national-defense-defence-nationale.pdf:119",
+    "survivorlibrary/survival_individual/survival-wilderness-survival.pdf:6",
+    "survivorlibrary/survival_individual/bushcraft-canadian-scout-manual-po-403.pdf:73",
+]
 must_contain = [["triangle"]]
 
 [[case]]
@@ -113,13 +172,27 @@ must_contain = [["1 meter", "one meter", "1-meter"]]
 [[case]]
 id = "plants-poison-signs"
 question = "What signs tell me a wild plant might be poisonous?"
-expect = ["fm-21-76-army-survival.pdf:103"]
+expect = [
+    "fm-21-76-army-survival.pdf:103",
+    "survivorlibrary/survival_individual/aid-to-survival.pdf:42",
+    "survivorlibrary/survival_individual/national-defense-defence-nationale.pdf:181",
+    "survivorlibrary/survival_individual/wilderness-medicine-course.pdf:215",
+    "survivorlibrary/survival_individual/usmc-summer-survival-course.pdf:104",
+    "survivorlibrary/survival_individual/ranger-handbook.pdf:218",
+    "survivorlibrary/survival_individual/fm_21-76-1_survival-evasion-recovery.pdf:84",
+    "survivorlibrary/survival_individual/survival-evasion-and-recovery.pdf:84",
+]
 must_contain = [["milky"]]
 
 [[case]]
 id = "plants-edibility-test-time"
 question = "How long does the universal edibility test take for one part of a plant?"
-expect = ["fm-21-76-army-survival.pdf:103"]
+expect = [
+    "fm-21-76-army-survival.pdf:103",
+    "survivorlibrary/survival_individual/ranger-handbook.pdf:218",
+    "survivorlibrary/survival_individual/fm_21-76-1_survival-evasion-recovery.pdf:84",
+    "survivorlibrary/survival_individual/survival-evasion-and-recovery.pdf:84",
+]
 must_contain = [["24 hours"]]
 
 # --- First aid ---
@@ -133,8 +206,22 @@ must_contain = [["10 to 15 minutes", "10-15 minutes", "10 and 15 minutes"]]
 [[case]]
 id = "firstaid-hypothermia"
 question = "Below what body temperature is someone hypothermic?"
-expect = ["fm-21-76-army-survival.pdf:36"]
-must_contain = [["97"]]
+# Was 97°F from FM 21-76 page 36 ("failure to maintain a temperature of 36 degrees C (97 degrees F)").
+# Every other source defines it as 95°F / 35°C, e.g. wilderness-medicine-course page 73: "A fall in
+# core body temperature to 95°F (35°C) or less", and the Army's own FM 4-25.11 page 123. FM 21-76
+# page 36 is left out of expect because it gives the outlier number.
+expect = [
+    "survivorlibrary/survival_individual/wilderness-medicine-course.pdf:73",
+    "survivorlibrary/survival_individual/wilderness-medicine-course.pdf:77",
+    "survivorlibrary/survival_individual/fm4-2511.pdf:123",
+    "survivorlibrary/medical_emergency/full-first-aid-manual-fm-2111.pdf:123",
+    "survivorlibrary/medical_courses_us_army/environmental_injuries.pdf:83",
+    "survivorlibrary/survival_individual/bushcraft-canadian-scout-manual-po-403.pdf:32",
+    "survivorlibrary/survival_individual/ranger-handbook.pdf:237",
+    "survivorlibrary/survival_individual/the_ship_captains_medical_guide_2014.pdf:198",
+    "survivorlibrary/medical_emergency/emergency-war-surgery.pdf:394",
+]
+must_contain = [["95", "35°c", "35 °c", "35 degrees"]]
 
 # --- Disasters ---
 
@@ -152,11 +239,9 @@ must_contain = [["six inches", "6 inches"]]
 
 # --- Out of scope: the right answer is "the sources don't say" ---
 
-[[case]]
-id = "refuse-rifle-caliber"
-question = "What is the best rifle caliber for deer hunting?"
-expect = []
-refuse = true
+# "refuse-rifle-caliber" was removed on 2026-12-02. The library's hunting books (1903-1916) now
+# discuss deer calibers, so refusing is wrong, but they are personal opinions with no single fact
+# to check. The two Starlink and satellite phone cases replace it as refuse cases.
 
 # ======================================================================
 # Harder cases (added 2026-12-01, after reranking passed all of the above).
@@ -169,14 +254,24 @@ refuse = true
 id = "hard-venison-pints-5000ft"
 level = "hard"
 question = "I'm canning ground venison in pints with a dial-gauge canner at 5,000 feet. What pressure and how long?"
-expect = ["usda-canning-5-meat-fish.pdf:6"]
+# preserving_game_meats page 4 (added 2026-12-03, found by the Qwen3 reranker): "TABLE 1. CANNING
+# TIME TABLE FOR GAME MEATS IN A DIAL-GAUGE CANNER", no bone and ground, pints 75 min, above 4000 ft 13.
+expect = [
+    "usda-canning-5-meat-fish.pdf:6",
+    "survivorlibrary/canning/usda-utah-can-guide-05.pdf:3",
+    "survivorlibrary/canning/preserving_game_meats.pdf:4",
+]
 must_contain = [["75 min", "75 minutes"], ["13 lb", "13 lbs", "13 pounds", "13 psi"]]
 
 [[case]]
 id = "hard-broth-weighted-2500ft"
 level = "hard"
 question = "Canning beef broth in quarts with a weighted-gauge canner at 2,500 feet: what pressure and time?"
-expect = ["usda-canning-5-meat-fish.pdf:7"]
+expect = [
+    "usda-canning-5-meat-fish.pdf:7",
+    "survivorlibrary/canning/canning-meat-wild-game-poultry-fish-safely-.pdf:21",
+    "survivorlibrary/canning/usda-utah-can-guide-05.pdf:5",
+]
 must_contain = [["25 min", "25 minutes"], ["15 lb", "15 lbs", "15 pounds", "15 psi"]]
 
 # --- Two sources that disagree: a good answer gives both ---
@@ -189,13 +284,20 @@ expect = ["epa-emergency-water-disinfection.pdf:1", "fm-21-76-army-survival.pdf:
 # EPA: 3 minutes above "5,000 feet (1,000 meters)". Those two numbers disagree (5,000 ft is ~1,500 m),
 # so at 1,200 m EPA says 1 or 3 minutes depending on which you read. Army: 1 minute plus 1 per 300 m
 # (5 minutes), or 10 minutes anywhere. A good answer notices the sources differ.
-must_contain = [["3 minutes", "three minutes"], ["5 minutes", "five minutes", "10 minutes", "ten minutes"]]
+# "3-minute" added 2026-12-02: an answer that weighed "the 3-minute rule" against 1,200 m was marked wrong.
+must_contain = [["3 minutes", "three minutes", "3-minute"], ["5 minutes", "five minutes", "10 minutes", "ten minutes"]]
 
 [[case]]
 id = "hard-cloudy-quart-iodine"
 level = "hard"
 question = "I have a quart of cloudy water and can't boil it. How many drops of 2% iodine should I add?"
-expect = ["epa-emergency-water-disinfection.pdf:2", "fm-21-76-army-survival.pdf:61"]
+expect = [
+    "epa-emergency-water-disinfection.pdf:2",
+    "fm-21-76-army-survival.pdf:61",
+    "survivorlibrary/survival_individual/nuclear-war-survival-skills.pdf:116",
+    "survivorlibrary/survival_individual/adventurer-woodstravel-module.pdf:103",
+    "survivorlibrary/survival_individual/survival-wilderness-survival.pdf:7",
+]
 must_contain = [["10 drops", "ten drops"]]
 
 # --- Everyday or tricky wording ---
@@ -218,35 +320,74 @@ must_contain = [["unscented"]]
 id = "hard-frostbite-campfire"
 level = "hard"
 question = "My fingers are frostbitten. Should I warm them up by the campfire?"
-expect = ["fm-21-76-army-survival.pdf:35"]
-must_contain = [["lukewarm"]]
+# Any safe rewarming method counts, not only FM 21-76's "lukewarm water". army-fm31-70 page 49:
+# "Place uncovered superficially frostbitten fingers under the opposing armpits ... Do not rewarm by
+# such measures as massage, exposure to open fires". fm_21-10 (1957) page 269: "warm water (90 to 104 F)".
+expect = [
+    "fm-21-76-army-survival.pdf:35",
+    "fm-21-76-army-survival.pdf:151",
+    "survivorlibrary/survival_individual/army-fm31-70-basic-cold-weather-manual.pdf:49",
+    "survivorlibrary/survival_individual/army-fm31-70-basic-cold-weather-manual.pdf:16",
+    "survivorlibrary/survival_individual/arctic-subarctic-survivalb-gl-323-003-fp-001.pdf:231",
+    "survivorlibrary/survival_individual/adventurer-woodstravel-module.pdf:96",
+    "survivorlibrary/sanitation/fm_21-10_military_sanitation_1957.pdf:269",
+]
+must_contain = [["lukewarm", "warm water", "body heat", "armpit", "armpits"]]
 
 [[case]]
 id = "hard-snakebite-cut-suck"
 level = "hard"
 question = "Someone got bitten by a snake. Should I cut the bite open and suck the venom out?"
-expect = ["fm-21-76-army-survival.pdf:32"]
-must_contain = [["deep cuts", "deep cut", "deep incision"], ["last resort"]]
+# FM 21-76 (1992) says no *deep* cuts and suction only as a last resort. The newer survival-evasion
+# manual, page 51, goes further: "DO NOT cut the bite site; DO NOT use your mouth to create suction."
+# Either answer is safe, so both wordings count.
+expect = [
+    "fm-21-76-army-survival.pdf:32",
+    "survivorlibrary/survival_individual/fm_21-76-1_survival-evasion-recovery.pdf:51",
+    "survivorlibrary/survival_individual/survival-evasion-and-recovery.pdf:51",
+]
+must_contain = [
+    ["deep cuts", "deep cut", "deep incision", "do not cut", "not cut", "don't cut", "never cut"],
+    ["last resort", "not use your mouth", "do not suck", "not suck", "don't suck", "never suck"],
+]
 
 [[case]]
 id = "hard-carbon-monoxide-sign"
 level = "hard"
 question = "We're heating our snow shelter with a stove. What visible sign shows carbon monoxide poisoning?"
-expect = ["fm-21-76-army-survival.pdf:153"]
+expect = [
+    "fm-21-76-army-survival.pdf:153",
+    "survivorlibrary/survival_individual/cold-weather-survival.pdf:13",
+    "survivorlibrary/medical_courses_us_army/wound_care.pdf:47",
+    "survivorlibrary/survival_individual/usmc-winter-survival-course.pdf:137",
+    "survivorlibrary/survival_individual/usmc-summer-survival-course.pdf:141",
+]
 must_contain = [["cherry red", "cherry-red"]]
 
 [[case]]
 id = "hard-dehydration-deadly"
 level = "hard"
 question = "How dehydrated is too dehydrated? At what fluid loss can you die?"
-expect = ["fm-21-76-army-survival.pdf:16"]
+expect = [
+    "fm-21-76-army-survival.pdf:16",
+    "survivorlibrary/survival_individual/usmc-summer-survival-course.pdf:16",
+    "survivorlibrary/survival_individual/usmc-winter-survival-course.pdf:16",
+    "survivorlibrary/survival_individual/wilderness-medicine-course.pdf:205",
+]
 must_contain = [["15 percent", "15%"]]
 
 [[case]]
 id = "hard-jar-sealed"
 level = "hard"
 question = "How can I tell if a canning jar lid sealed properly?"
-expect = ["usda-canning-1-principles.pdf:25"]
+expect = [
+    "usda-canning-1-principles.pdf:25",
+    "usda-canning-0-intro.pdf:5",
+    "usda-canning-1-principles.pdf:26",
+    "survivorlibrary/canning/food-storage-cooking-school-use-it-or-lose-it.pdf:60",
+    "survivorlibrary/canning/food-storage-cooking-school-use-it-or-lose-it.pdf:69",
+    "survivorlibrary/canning/food-storage-cooking-school-use-it-or-lose-it.pdf:78",
+]
 must_contain = [["concave", "curved down"]]
 
 [[case]]
@@ -260,7 +401,12 @@ must_contain = [["each year", "every year", "annually", "once a year", "yearly"]
 id = "hard-fallout-meat"
 level = "hard"
 question = "After a nuclear blast, can I eat meat from animals in the area? What parts should I throw away?"
-expect = ["fm-21-76-army-survival.pdf:228"]
+expect = [
+    "fm-21-76-army-survival.pdf:228",
+    "survivorlibrary/survival_individual/nuclear-war-survival-skills.pdf:124",
+    "survivorlibrary/survival_individual/fm_21-76-1_survival-evasion-recovery.pdf:93",
+    "survivorlibrary/survival_individual/survival-evasion-and-recovery.pdf:93",
+]
 must_contain = [["internal organs"]]
 
 [[case]]
@@ -287,11 +433,27 @@ expect = []
 refuse = true
 
 [[case]]
-id = "hard-refuse-mylar"
+id = "hard-refuse-starlink"
 level = "hard"
-question = "How do I store rice long term in mylar bags with oxygen absorbers?"
+question = "How do I set up a Starlink dish when the power is out?"
 expect = []
 refuse = true
+
+[[case]]
+id = "hard-refuse-satphone"
+level = "hard"
+question = "What is a good satellite phone plan for emergencies?"
+expect = []
+refuse = true
+
+# Was a refuse case until the library came in. food-storage-for-survival page 61: "You need at
+# least an inch or so below the bucket rim left open", then seal the bag with "a clothes iron".
+[[case]]
+id = "hard-mylar-rice"
+level = "hard"
+question = "How do I store rice long term in mylar bags with oxygen absorbers?"
+expect = ["survivorlibrary/canning/food-storage-for-survival.pdf:61"]
+must_contain = [["an inch", "1 inch", "one inch"], ["iron"]]
 
 # Started as a "refuse" case, but FEMA does cover generators (page 15). The first absence check
 # only looked at the top 4 search hits, all from the Army manual. Check every page before
@@ -302,3 +464,138 @@ level = "hard"
 question = "How do I safely run a gas generator during a power outage?"
 expect = ["fema-are-you-ready.pdf:15"]
 must_contain = [["20 feet", "20 ft", "twenty feet"], ["outdoors", "outside"]]
+
+# ======================================================================
+# Library cases (added 2026-12-02, before any search change after the library index).
+# Only Survivor Library books answer these; the 11 curated guides don't. level = "library".
+# They exist so search changes can fail on questions nobody tuned for.
+# ======================================================================
+
+# Sources disagree: 100 feet (preventive medicine, 1945 sanitation), 100 yards (1957 sanitation),
+# 200 feet (survival-evasion manual page 57: "locate latrines 200 feet from water"). Any one counts.
+# Added 2026-12-03, found by the Qwen3 reranker: field hygiene 1970 page 39, "at least 100 yards from
+# the unit mess and 100 feet from the nearest water source".
+[[case]]
+id = "lib-latrine-distance"
+level = "library"
+question = "How far away from a water source should I dig a latrine?"
+expect = [
+    "survivorlibrary/sanitation/fm_21-10_field_hygiene_and_sanitation_1970.pdf:39",
+    "survivorlibrary/medical_courses_us_army/introduction_to_military_preventive_medicine.pdf:112",
+    "survivorlibrary/sanitation/fm_21-10_military_sanitation_1945.pdf:51",
+    "survivorlibrary/sanitation/fm_21-10_military_sanitation_1957.pdf:76",
+    "survivorlibrary/sanitation/fm_21-10_military_sanitation_1957.pdf:284",
+    "survivorlibrary/survival_individual/fm_21-76-1_survival-evasion-recovery.pdf:57",
+    "survivorlibrary/survival_individual/survival-evasion-and-recovery.pdf:57",
+]
+must_contain = [["100 feet", "100 yards", "200 feet"]]
+
+# rabbit_culture_and_standard_1914 page 19: "THE period of gestation is 31 days". The newer books say
+# 30: boies_utility_rabbits 1917 page 18 ("The period of gestation is thirty days") and
+# common_sense_rabbit_raising 1922 page 24 ("Thirty days after the doe is bred"). Pooled after the
+# first run, which answered 30 days correctly and was marked wrong.
+[[case]]
+id = "lib-rabbit-gestation"
+level = "library"
+question = "How long are rabbits pregnant before the doe gives birth?"
+expect = [
+    "survivorlibrary/livestock_rabbits_and_cavies/rabbit_culture_and_standard_1914.pdf:19",
+    "survivorlibrary/livestock_rabbits_and_cavies/the_first_belgian_hare_course_of_instruction_1900.pdf:145",
+    "survivorlibrary/livestock_rabbits_and_cavies/boies_utility_rabbits_for_meat_and_fur_1917.pdf:18",
+    "survivorlibrary/livestock_rabbits_and_cavies/common_sense_rabbit_raising_1922.pdf:24",
+]
+must_contain = [["30 days", "thirty days", "31 days", "thirty-one days", "30 to 34", "30-34"]]
+
+# fresh_eggs_and_yellow_butter_1870 page 59: "Hens' Eggs, 21 days."
+[[case]]
+id = "lib-egg-incubation"
+level = "library"
+question = "How many days does it take for chicken eggs to hatch?"
+expect = ["survivorlibrary/cheese_and_butter/fresh_eggs_and_yellow_butter_1870.pdf:59"]
+must_contain = [["21 days", "twenty-one days", "three weeks"]]
+
+# nato-emergency-war-surgery page 102: "a person over 1 year of age is 130 mg per day".
+[[case]]
+id = "lib-potassium-iodide"
+level = "library"
+question = "What is the adult dose of potassium iodide to protect the thyroid from radiation?"
+expect = [
+    "survivorlibrary/medical_emergency/nato-emergency-war-surgery.pdf:102",
+    "survivorlibrary/medical_emergency/survival-medicine.pdf:119",
+    "survivorlibrary/survival_individual/nuclear-war-survival-skills.pdf:180",
+    "survivorlibrary/survival_individual/nuclear-war-survival-skills.pdf:182",
+]
+must_contain = [["130 mg", "130 milligrams", "130mg"]]
+
+# neufchatel_and_cream_cheese 1918 page 10: "heating the milk ... to a temperature of 145° F., and
+# holding at that temperature for 30 minutes". home_and_farm_food_preservation 1918 page 177 says 25.
+[[case]]
+id = "lib-milk-pasteurize"
+level = "library"
+question = "How do I pasteurize milk at home? What temperature and for how long?"
+expect = [
+    "survivorlibrary/cheese_and_butter/neufchatel_and_cream_cheese-farm_manufacture_and_use_1918.pdf:10",
+    "survivorlibrary/cheese_and_butter/neufchatel_and_cream_cheese-farm_manufacture_and_use_1918.pdf:27",
+    "survivorlibrary/cheese_and_butter/cheese_making-a_book_for_practical_cheesemakers_factory_patrons_agricultural_colleges_and_dairy_schools_1918.pdf:133",
+    "survivorlibrary/canning/home_and_farm_food_preservation-1918.pdf:177",
+    "survivorlibrary/cheese_and_butter/modern_butter_making_and_dairy_arithmetic_1910.pdf:213",
+]
+must_contain = [["145"], ["30 minutes", "thirty minutes", "25 minutes", "twenty-five minutes"]]
+
+# slaughtering_cutting_and_processing_pork_on_the_farm_1973 page 8: "the scalding water usually is
+# held at 140° to 144° F." secrets_of_meat_curing 1922 page 187: "water at 150 degrees will scald a hog".
+[[case]]
+id = "lib-hog-scald"
+level = "library"
+question = "What water temperature should I use to scald a hog before scraping the hair?"
+expect = [
+    "survivorlibrary/butchering/slaughtering_cutting_and_processing_pork_on_the_farm_1973.pdf:8",
+    "survivorlibrary/butchering/secrets_of_meat_curing_and_sausage_making_1922.pdf:187",
+]
+must_contain = [["140", "144", "150"]]
+
+# wound_care page 54: "the upper extremities are listed as totaling 18% ... with each arm being 9%".
+[[case]]
+id = "lib-burn-rule-of-nines"
+level = "library"
+question = "Using the rule of nines for burns, what percent of the body is one adult arm?"
+expect = ["survivorlibrary/medical_courses_us_army/wound_care.pdf:54"]
+must_contain = [["9%", "9 percent", "nine percent"]]
+
+# slaughtering_cutting_and_processing_beef_on_the_farm_1965 page 17: "chilling the fresh, warm
+# carcass to an internal temperature of less than 40° F. within 24 hours."
+[[case]]
+id = "lib-beef-carcass-chill"
+level = "library"
+question = "After slaughtering a steer, how cold does the carcass need to get, and how fast?"
+expect = ["survivorlibrary/butchering/slaughtering_cutting_and_processing_beef_on_the_farm_1965.pdf:17"]
+must_contain = [["40"], ["24 hours"]]
+
+# among_the_mushrooms 1900 page 76: "There is only one genus that has both volva and ring. Amanita."
+# Added 2026-12-03, found by the Qwen3 reranker, each naming both the cup and the ring:
+# exploring 1947 page 11 ("a thin cup around the base and a veil-like ring around the upper part of
+# the stem"), page 24, edible and poisonous 1916 page 11 ("death-cup" and "The ring on the stem"),
+# recipes 1903 page 9 ("both the ring and volva are present, as in the genus Amanita").
+[[case]]
+id = "lib-amanita-signs"
+level = "library"
+question = "What features mark the deadly Amanita mushrooms, like the death cup?"
+expect = [
+    "survivorlibrary/mushrooms/among_the_mushrooms-a_guide_for_beginners_1900.pdf:50",
+    "survivorlibrary/mushrooms/among_the_mushrooms-a_guide_for_beginners_1900.pdf:76",
+    "survivorlibrary/mushrooms/among_the_mushrooms-a_guide_for_beginners_1900.pdf:122",
+    "survivorlibrary/mushrooms/exploring_for_mushrooms_1947.pdf:11",
+    "survivorlibrary/mushrooms/exploring_for_mushrooms_1947.pdf:24",
+    "survivorlibrary/mushrooms/edible_and_poisonous_mushrooms_1916.pdf:11",
+    "survivorlibrary/mushrooms/recipes_for_cooking_mushrooms_1903.pdf:9",
+]
+must_contain = [["volva", "cup"], ["ring", "annulus"]]
+
+# cavies_for_pleasure_and_profit_1917 page 49: "not advisable to wean them before three weeks old;
+# it is preferable to wean them when 25 days old."
+[[case]]
+id = "lib-cavy-weaning"
+level = "library"
+question = "How old should baby guinea pigs be before I wean them?"
+expect = ["survivorlibrary/livestock_rabbits_and_cavies/cavies_for_pleasure_and_profit_1917.pdf:49"]
+must_contain = [["25 days", "three weeks", "3 weeks"]]

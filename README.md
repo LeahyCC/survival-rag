@@ -20,6 +20,8 @@ Ask survival, preparedness, food and water questions. Answers come from real fie
 
 Needs [uv](https://docs.astral.sh/uv/) and [Ollama](https://ollama.com) running. The chat model is set in `config.py` (default: the local Qwen 27B). Use another for one run with `$env:RAG_CHAT_MODEL = "qwen3.5:9b"`.
 
+`uv sync` also installs PyTorch with CUDA (about 2 GB) for the optional Qwen3 reranker. Its model (8 GB) downloads to the Hugging Face cache the first time it's used.
+
 ```powershell
 ollama pull qwen3-embedding:0.6b
 uv sync
@@ -53,7 +55,7 @@ uv run rag fetch-library              # everything (~1 day: ~1 MB/s per download
 uv run rag fetch-library food canning # just these
 ```
 
-**Everything is downloaded, but only some is indexed.** `rag ingest` indexes the curated `sources.toml` files plus 16 core survival categories (`CORE_LIBRARY_CATEGORIES` in `config.py`). Most of the library is not survival (radio magazines, law, architecture). `$env:RAG_LIBRARY_CATEGORIES = "all"` indexes all of it, but that's about 5 million chunks: it needs incremental indexing and a vector database first. The web app can open any downloaded book, indexed or not.
+**Everything is downloaded, but only some is indexed.** `rag ingest` indexes the curated `sources.toml` files plus 16 core survival categories (`CORE_LIBRARY_CATEGORIES` in `config.py`). Most of the library is not survival (radio magazines, law, architecture). `$env:RAG_LIBRARY_CATEGORIES = "all"` indexes all of it, but that's about 5 million chunks: it needs a vector database first (see docs/indexing.md). The web app can open any downloaded book, indexed or not.
 
 **Old books.** Most of the library is from 1850 to 1925. Some of it is unsafe by today's standards (1917 "cold pack" canning, the opium folder). So:
 
@@ -63,7 +65,7 @@ uv run rag fetch-library food canning # just these
 
 ## Test set
 
-`evals/questions.toml` holds 40 questions: 22 basic and 18 hard (table lookups by row and column, two sources that disagree, everyday wording like "string beans", and near misses the sources don't cover). Each says which PDF page should come back and which facts the answer must contain. Every fact was checked against its page. Basic and hard are scored separately.
+`evals/questions.toml` holds 51 questions: 21 basic, 20 hard (table lookups by row and column, two sources that disagree, everyday wording like "string beans", and near misses the sources don't cover) and 10 library (answered only by Survivor Library books). Each lists every PDF page known to state the fact, and which facts the answer must contain. Every fact was checked against its page. The three levels are scored separately. Answers run at temperature 0, so two runs on the same index give the same score.
 
 ```powershell
 uv run rag eval --search-only   # seconds: did search find the right page?
@@ -94,6 +96,34 @@ answer  20/22 correct               (was 19)
 | 2026-12-01 | same, 27B as the judge | 21/21 | 0.837 | not run |
 | 2026-12-01 | 18 hard cases added (40 total) | 36/36 | 0.891 | 40/40 |
 | 2026-12-01 | + survivorlibrary food books, years on citations (8,665 chunks, 7x) | 36/36 | 0.891 | 40/40 |
+| 2026-12-02 | + 16 core library categories (247,189 chunks, 28x) | 28/36 | 0.412 | not run |
+| 2026-12-02 | same, 4 library copies of curated books skipped | 30/36 | 0.479 | 34/40 |
+| 2026-12-02 | same, run again unchanged (answers at temperature 1) | 30/36 | 0.479 | 32/40 |
+| 2026-12-02 | **new test set** (51 cases, every page that states each fact, answers at temperature 0) | 44/47 | 0.722 | 47/51 |
+| 2026-12-02 | same, rabbit case pooled, refusal check fixed | 45/47 | 0.733 | 49/51 |
+| 2026-12-02 | rerank whole pages, answer from whole pages (tried, dropped) | 42/47 | 0.731 | 48/51 |
+| 2026-12-02 | **rerank chunks, answer from their whole pages** | 45/47 | 0.727 | 50/51 |
+| 2026-12-02 | same, rescored: boil case accepts "3-minute" | 45/47 | 0.727 | 51/51 |
+| 2026-12-03 | same, rescored: 6 more right pages, "do not state" counts as refusing | 45/47 | 0.729 | 51/51 |
+| 2026-12-03 | Qwen3-Reranker-4B scores 30 chunks instead of the 9B judge (tried, kept as an option) | 44/47 | 0.738 | 50/51 |
+| 2026-12-03 | same, 100 chunks | 44/47 | 0.739 | 50/51 |
+| 2026-12-03 | 9B judge, 4 pages instead of 6 (tried, dropped) | 43/47 | 0.729 | 49/51 |
+| 2026-12-03 | 9B judge, 10 pages (tried, dropped) | 45/47 | 0.737 | 50/51 |
+| 2026-12-03 | 9B judge, drop pages scored under 6 of 10 (tried, dropped) | 44/47 | 0.733 | 50/51 |
+| 2026-12-03 | Qwen3-Reranker, drop pages scored under 0.5 (tried, dropped) | 43/47 | 0.734 | 49/51 |
+| 2026-12-03 | 9B judge, best page last, or best at both ends (tried, dropped) | 45/47 | 0.737 | 50/51 |
+
+**A real reranker was faster, not better.** Qwen3-Reranker-4B is trained only to score (question, passage) pairs, and it scores 30 chunks in 0.9 s against the 9B judge's 2.6 s, so a full eval drops from 408 s to 324 s. It put a right page first more often, but answers fell from 51 to 50: for "string beans in pint jars" it ranked a dry beans page first (75 minutes for pints) because that chunk never says "dry". Fetching 100 candidates instead of 30 did not help and cost 2.9 s a question. Showing it the book title made it worse, and so did scoring whole pages. Use it for one run with `$env:RAG_RERANK_MODEL = "Qwen/Qwen3-Reranker-4B"`.
+
+**Six pages, best first, no score cutoff is still the best setting.** A cutoff sounds like a way to cut noise, but the reranker is wrong exactly where it matters: flood's right page scored only 5 of 10 with the judge (0.09 with Qwen), so any cutoff throws it away. Four pages lost flood too. Ten pages, and the "lost in the middle" orders (best page last, or best at both ends), each failed the 1,200 m boiling case, which hangs on how the model words two disagreeing sources. That case is fragile, so those three are "no better", not proven worse. These rows replayed the saved reranker scores, so only the page choice changed.
+
+It also found 6 right pages the test had missed (pooling only looked for exact words like "volva"; the 1947 book says "a thin cup around the base"), so the test now lists them, and every run above was rescored. That's a test change made after seeing results, but each page is quoted in `questions.toml`.
+
+**Whole pages fixed flood, but only when the reranker still reads chunks.** Flood failed because "six inches of moving water" ends a chunk about insurance, so search found the next chunk on the page instead. Giving the answer model the whole page fixes that. The first try also had the reranker score whole pages, and it lost two right pages: the 9B judge scored the FEMA generator chunk 10 but its whole page (3,100 characters, mostly other hazards) only 5. So the reranker scores chunks and only the winners grow into pages. A full eval takes 408 s, up from 351 s, because the answer prompts are longer.
+
+**The library broke the old test set, so it was rebuilt** (see [docs/improvement-plan.md](docs/improvement-plan.md), phase 0). Each case used to name one curated page, so a right page in a library book counted as a miss. Now `expect` lists every page that states the fact, found by pooling the top 100 results and reading each page. Answers run at temperature 0: at the default of 1, two identical runs scored 34 and 32. Rows from "new test set" on are not comparable with the rows above. The new set fails 2 cases, both real search problems: green beans (the right page ranks 36th, outside the 30 the reranker sees) and flood (the "six inches" line ends a chunk about insurance, so search finds the next chunk instead).
+
+The last row changed the test after seeing its failures, so read it with that in mind. The rabbit case was written without pooling, and the newer books (1917, 1922) say 30 days, which the answer gave. The freeze-dried answer did refuse ("do not specifically mention"), but the refusal check needed the exact words "do not mention".
 
 Before reranking, both failures were search misses: "green beans" (USDA says snap beans) and "poison signs" (the list is on page 103, search goes elsewhere). Every time search found the page, the answer was right. So search is the part to improve, not the model.
 
@@ -277,9 +307,10 @@ The page has the same thing under Export: a per page or per section choice, "Pre
 | `embeddings.py` | text to vectors through Ollama |
 | `store.py` | save vectors, search in vector, keyword or hybrid mode |
 | `keyword.py` | BM25 keyword search and rank fusion (hand-written, ~60 lines) |
-| `rerank.py` | rate the top 30 with a chat model, keep the best 6 |
+| `rerank.py` | rate the top 30 with a chat model (or Qwen3-Reranker), keep the best 6 pages |
 | `picker/` | Corpus Picker: `guard.py` (private-address check), `robots.py`, `fetch.py` (crawl), `clean.py` (HTML to markdown sections), `staging.py` (SQLite staging, duplicate flags, crawl jobs), `tags.py` (the tag lists, the approval rule, site presets), `export.py` (writes the approved sections to the corpus folder: names, manifest, index), `server.py` (the picker's HTTP API and host, token and header checks), `original.py` (makes a stored page safe to show in the frame) |
-| `ingest.py` | PDFs to index |
+| `ingest.py` | PDFs to index, with a vector cache per PDF in `data/index/cache/` |
+| `docs/` | `adding-data.md` (every way to add data), `indexing.md` (the ingest spec) |
 | `ask.py` | retrieve, build the prompt, stream the answer |
 | `server.py` | HTTP API for the web app, serves the PDFs and the built app |
 | `evals/questions.toml` | the test set |
@@ -291,7 +322,9 @@ The page has the same thing under Export: a per page or per section choice, "Pre
 
 ## Add a document
 
-Put a PDF in `data/raw/`, add a `[[source]]` entry in `sources.toml` (leave out `url`), then `uv run rag ingest`.
+Put a PDF in `data/raw/`, add a `[[source]]` entry in `sources.toml` (leave out `url`), then `uv run rag ingest`. Only new PDFs are embedded; the rest come from the cache.
+
+More ways in (mirroring a PDF site, web pages) are in [docs/adding-data.md](docs/adding-data.md). What `rag ingest` does step by step, and when to rerun it, is in [docs/indexing.md](docs/indexing.md).
 
 ## Known limits
 
@@ -310,7 +343,8 @@ Put a PDF in `data/raw/`, add a `[[source]]` entry in `sources.toml` (leave out 
 4b. ~~**Harder tests**~~: done, 18 more cases, all pass. Next tests should be blind questions (written without reading the PDFs) and open-ended ones ("what goes in a 72-hour kit?"). Open-ended answers can't be checked by phrase matching, so they need an LLM judge.
 5. **Tables:** pull tables out as rows, so "Quarts | 25 min | 11 lb" stays together.
 6. **Query rewriting:** have the LLM expand "green beans" to "snap beans" before searching.
-7. **Index the library at scale:** only index new books instead of rebuilding (the core set is about 1.5 h, all of it about a day), check old scans' text quality, and move to a vector database for the full library.
+7. **Index the library at scale:** ~~only index new books instead of rebuilding~~ (done: vectors are cached per PDF), check old scans' text quality, and move to a vector database for the full library.
+7b. **Read the corpus folder:** index the Corpus Picker's exported web pages. Spec in [docs/indexing.md](docs/indexing.md#next-the-corpus-folder).
 8. **More sources:** Army first aid (FM 4-25.11) and the newer survival manual (ATP 3-50.21). The copies found online block scripts, so download them by hand.
 
 ## Sources

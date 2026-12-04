@@ -25,7 +25,7 @@ class Case:
     expect: list[str]
     must_contain: list[list[str]] = field(default_factory=list)
     refuse: bool = False
-    level: str = "basic"  # "basic" or "hard", scored separately in the summary
+    level: str = "basic"  # "basic", "hard" or "library", scored separately in the summary
 
 
 @dataclass

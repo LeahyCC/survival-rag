@@ -34,6 +34,26 @@ def split_text(text: str, max_chars: int, overlap: int) -> list[str]:
     return chunks
 
 
+def join_chunks(chunks: list[str], overlap: int) -> str:
+    """Undo split_text: glue consecutive chunks back together, dropping each repeated overlap.
+
+    split_text starts a chunk with the tail of the one before (shorter than `overlap`), then a
+    paragraph break. So when a chunk's opening, up to a paragraph break within `overlap` characters,
+    is exactly how the previous chunk ends, that opening is the overlap. The longest such opening
+    wins, since a tail can span a paragraph break.
+    """
+    if not chunks:
+        return ""
+    text = chunks[0]
+    for chunk in chunks[1:]:
+        overlap_end = 0
+        for match in re.finditer(r"\n\n", chunk[: overlap + 2]):
+            if text.endswith(chunk[: match.start()]):
+                overlap_end = match.end()
+        text = f"{text}\n\n{chunk[overlap_end:]}"
+    return text
+
+
 def _overlap_tail(chunk: str, overlap: int) -> str:
     """Last `overlap` characters of a chunk, starting on a whole word."""
     if overlap == 0 or len(chunk) <= overlap:

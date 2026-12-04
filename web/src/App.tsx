@@ -81,7 +81,10 @@ export function App() {
     <main>
       <header>
         <h1>Survival RAG</h1>
-        <p className="tagline">Answers from Army, FEMA, EPA and USDA guides. Runs offline.</p>
+        <p className="tagline">
+          Answers from Army, FEMA, EPA and USDA guides and about 650 Survivor Library books. Runs
+          offline.
+        </p>
       </header>
 
       <form
@@ -163,7 +166,7 @@ export function App() {
                     checked={showText}
                     onChange={(e) => setShowText(e.target.checked)}
                   />{' '}
-                  Show the text each source matched
+                  Show the page text for each source
                 </label>
               </div>
               <Sources

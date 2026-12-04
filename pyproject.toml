@@ -13,6 +13,8 @@ dependencies = [
     "protego>=0.7.0",
     "pymupdf>=1.26",
     "selectolax>=1.0.2",
+    "torch>=2.15",
+    "transformers>=4.51",
     "uvicorn>=0.55.0",
 ]
 
@@ -21,6 +23,16 @@ rag = "survival_rag.cli:main"
 
 [dependency-groups]
 dev = ["pytest>=8"]
+
+# PyTorch for the reranker (rerank.py). PyPI's Windows wheels are CPU-only, so torch comes from
+# PyTorch's own CUDA index. The RTX 5090 needs CUDA 12.8 or newer; this driver supports 13.5.
+[tool.uv.sources]
+torch = [{ index = "pytorch-cu134" }]
+
+[[tool.uv.index]]
+name = "pytorch-cu134"
+url = "https://download.pytorch.org/whl/cu134"
+explicit = true
 
 [build-system]
 requires = ["hatchling"]
